@@ -1,0 +1,494 @@
+"""
+core/app.py — Main application shell.
+
+TrackItApp is the thin core. It:
+  1. Initialises shared services (database, logging, theme)
+  2. Loads the build config
+  3. Creates the Tkinter root window
+  4. Asks the module loader to load enabled modules
+  5. Runs the main loop
+
+Modules call app.add_tab() to register their UI into the tab bar.
+Modules communicate through the event bus — core never imports module internals.
+"""
+import sys
+import os
+import threading
+from pathlib import Path
+
+# ── Shared services ────────────────────────────────────────────────────────
+from core.shared import logging as _log, database as db, theme, helpers
+from core.shared.events import bus
+from core.registry import registry
+from core.module_loader import ModuleLoader
+from core import config, licensing
+
+APP_DIR = Path(os.environ.get("APPDATA", ".")) / "TrackIt"
+_OLD_DIR = Path(os.environ.get("APPDATA", ".")) / "FocusTrack"
+
+# Auto-migrate data from old FocusTrack folder on first run after rename
+if _OLD_DIR.exists() and not APP_DIR.exists():
+    import shutil
+    try:
+        shutil.copytree(str(_OLD_DIR), str(APP_DIR))
+    except Exception:
+        pass  # if migration fails, start fresh — data is never deleted from old dir
+
+APP_DIR.mkdir(parents=True, exist_ok=True)
+
+TAB_ORDER = ["TRACKER", "HISTORY", "REPORTS", "INVOICES", "SETTINGS"]
+
+# The FREE tier's module list, duplicated from core.licensing._TIER_MODULES
+# ["free"] rather than importing that private dict -- core/licensing.py
+# stays completely untouched throughout this project (its 15 tests have
+# never needed to change), so this is the one place that small, stable
+# list is mirrored instead. Update both together if it ever changes.
+_FREE_TIER_MODULES = ["tracker", "history", "settings"]
+
+
+class _RevalidationBridge:
+    """
+    Wraps `ValidationScheduler` so its per-tick `EffectiveState`, computed
+    on `BackgroundServices`' background thread, is bus-emitted on the Tk
+    thread instead of the background one. `bus.emit()` runs listener
+    callbacks in-thread (core/shared/events.py) -- any listener that
+    touches a widget (the Settings License banner) must run on the Tk
+    thread, exactly like `_on_theme_changed` already does via
+    `root.after(0, ...)`. `ValidationScheduler`/`LicenseManager` stay
+    entirely bus/Tk-agnostic; this small bridge is the only place that
+    couples them to the app's event system, kept local to `core/app.py`
+    since it's app-wiring glue, not reusable library code.
+    """
+
+    def __init__(self, scheduler, root):
+        self._scheduler = scheduler
+        self._root = root
+
+    def is_due(self) -> bool:
+        return self._scheduler.is_due()
+
+    def run(self):
+        state = self._scheduler.run()
+        self._root.after(0, lambda: bus.emit("license.revalidated", state=state))
+        return state
+
+
+class TrackItApp:
+    """
+    Thin application shell.
+
+    Public API for modules:
+        app.root              — Tkinter root window
+        app.add_tab(id, name) — register a tab (module calls this in register())
+        app.events            — event bus (same as core.shared.events.bus)
+        app.registry          — module registry
+        app.config            — active build config dict
+        app.db                — database module
+        app.theme             — theme module
+    """
+
+    def __init__(self):
+        # Expose shared services on the app object so modules only need `app`
+        self.events   = bus
+        self.registry = registry
+        self.db       = db
+        self.theme    = theme
+
+        # Initialise shared services
+        _log.init(APP_DIR)
+        db.init(APP_DIR)
+
+        # Load build config + licensing
+        build_name = config.detect_build_name()
+        self.config = config.load(build_name)
+        licensing.license.load(APP_DIR)
+
+        # Milestone E: the shared LicenseManager -- constructed early
+        # enough to gate THIS session's module list below. Pure local
+        # computation (one encrypted cache read, one registry read), no
+        # network -- never slows down startup.
+        self.license_manager = self._build_license_manager()
+        self._apply_effective_license_state()
+
+        # Apply saved theme before building UI
+        try:
+            saved_theme = db.load_data().get("settings", {}).get("theme", "dark")
+            theme.set_theme(saved_theme)
+        except Exception:
+            theme.set_theme("dark")
+
+        # Build root window
+        self._init_root()
+
+        # Tab management
+        self._tab_frames: dict[str, object] = {}   # id -> tk.Frame
+        self._tab_btns:   dict[str, object] = {}   # id -> tk.Button
+        self._active_tab: str = ""
+        self._tab_order: list[str] = []             # insertion order
+
+        self._build_chrome()
+
+        # Subscribe to theme changes so chrome re-colours
+        bus.on("app.theme_changed", self._on_theme_changed)
+
+        # Load modules
+        enabled = licensing.license.filter_modules(config.enabled_modules())
+        loader = ModuleLoader(self)
+        loader.load_all(enabled)
+
+        # Show first tab
+        if self._tab_order:
+            self._switch_tab(self._tab_order[0])
+
+        # Built last -- the Tk-thread bus bridge needs self.root, which
+        # only exists after _init_root() above. Construction has no side
+        # effects (doesn't start any thread); run() starts it after the
+        # window is interactive and the tray is up, per the approved
+        # startup sequence.
+        self.background_services = self._build_background_services()
+
+    # ── Licensing (Milestone E) ─────────────────────────────────────────────
+
+    def _build_license_manager(self):
+        """Construct the one `LicenseManager` instance shared for this app's lifetime (also used by `SettingsUI`, via `self.license_manager`)."""
+        from core.license_client.activation_client import ActivationClient
+        from core.license_client.cache import LicenseCache
+        from core.license_client.machine_fingerprint import MachineFingerprint
+        from core.license_client.manager import LicenseManager
+        from core.license_client.secure_storage import SecureStorage
+
+        return LicenseManager(
+            license_=licensing.license,
+            activation_client=ActivationClient(
+                base_url=config.backend_base_url(), timeout=config.backend_request_timeout()
+            ),
+            cache=LicenseCache(SecureStorage(), APP_DIR / "license_cache.bin"),
+            fingerprint=MachineFingerprint(),
+            app_dir=APP_DIR,
+        )
+
+    def _apply_effective_license_state(self):
+        """
+        `core.licensing.license.load()` only checks the LOCAL Ed25519
+        signature -- it has no concept of the server-side grace period.
+        Consulting `LicenseManager.get_effective_state()` here is what
+        lets a lapsed grace period (or a detected clock rollback) gate
+        modules down to FREE for this session, even though the local key
+        itself is still genuinely valid. `core.licensing.license` is
+        untouched by this -- `restrict_to()` is its own existing, public
+        escape hatch for exactly this ("used by tests" per its docstring,
+        not test-only by design).
+        """
+        effective = self.license_manager.get_effective_state()
+        if effective.source == "free_fallback" and licensing.license.tier != "free":
+            licensing.license.restrict_to(_FREE_TIER_MODULES)
+
+    def _build_background_services(self):
+        """Construct (but do not start) the daemon thread running `ValidationScheduler` + `UpdateChecker`; `run()` starts it after the tray is up."""
+        from core.license_client.activation_client import ActivationClient
+        from core.license_client.background import BackgroundServices
+        from core.license_client.update_checker import UpdateChecker
+        from core.license_client.validation_scheduler import ValidationScheduler
+
+        # `ActivationClient` is a stateless, dumb transport (principle 2)
+        # -- a second instance here (rather than reaching into
+        # LicenseManager's own private one) costs nothing and keeps
+        # LicenseManager's internals its own.
+        activation_client = ActivationClient(
+            base_url=config.backend_base_url(), timeout=config.backend_request_timeout()
+        )
+        scheduler = _RevalidationBridge(ValidationScheduler(self.license_manager), self.root)
+        update_checker = UpdateChecker(activation_client, current_version=config.build_version())
+        return BackgroundServices([scheduler, update_checker])
+
+    # ── Root window ────────────────────────────────────────────────────────
+
+    def _init_root(self):
+        import tkinter as tk
+        from PIL import ImageTk
+        self.root = tk.Tk()
+        try:
+            self._icon_img = ImageTk.PhotoImage(
+                file=helpers.resource_path("trackit_icon.ico"))
+            self.root.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
+        self.root.title(config.build_label())
+        t = theme.T()
+        self.root.configure(bg=t["BG"])
+        self.root.geometry("500x680")
+        self.root.minsize(500, 600)
+        self.root.protocol("WM_DELETE_WINDOW", self._hide_window)
+
+    # ── App chrome (header + tab bar) ──────────────────────────────────────
+
+    def _build_chrome(self):
+        import tkinter as tk
+        t = theme.T()
+        BG = t["BG"]; BG2 = t["BG2"]; BG3 = t["BG3"]
+        ACCENT = t["ACCENT"]; TEXT = t["TEXT"]; MUTED = t["MUTED"]
+
+        # Header row — store refs so _on_theme_changed can recolor everything
+        self._hdr_frame = tk.Frame(self.root, bg=BG)
+        self._hdr_frame.pack(fill="x", padx=24, pady=(18, 0))
+        self._track_lbl = tk.Label(self._hdr_frame, text="TRACK", bg=BG, fg=ACCENT,
+                 font=("Courier", 20, "bold"))
+        self._track_lbl.pack(side="left")
+        self._it_lbl = tk.Label(self._hdr_frame, text="IT", bg=BG, fg=TEXT,
+                 font=("Courier", 20, "bold"))
+        self._it_lbl.pack(side="left")
+        ver = config.build_version()
+        self._ver_lbl = tk.Label(self._hdr_frame, text=f" v{ver}", bg=BG, fg=MUTED,
+                 font=("Courier", 10))
+        self._ver_lbl.pack(side="left", pady=(6, 0))
+
+        self._status_dot = tk.Label(self._hdr_frame, text="●", bg=BG, fg=MUTED,
+                                    font=("Courier", 13))
+        self._status_dot.pack(side="right")
+
+        self._auto_badge = tk.Label(self._hdr_frame, text="AUTO", bg=ACCENT, fg=BG,
+                                    font=("Courier", 7, "bold"), padx=4, pady=1,
+                                    cursor="hand2")
+        self._auto_badge.pack(side="right", padx=(0, 6))
+        self._auto_badge.bind("<Button-1>",
+                              lambda e: bus.emit("ui.toggle_auto"))
+
+        self._theme_btn = tk.Label(
+            self._hdr_frame,
+            text="  ☀ LIGHT  " if theme.name() == "dark" else "  ☾ DARK  ",
+            bg=BG3, fg=TEXT, font=("Courier", 8, "bold"), cursor="hand2",
+            padx=2, pady=2,
+            highlightbackground=t["BORDER"], highlightthickness=1)
+        self._theme_btn.pack(side="right", padx=(0, 8))
+        self._theme_btn.bind("<Button-1>", lambda e: self._toggle_theme())
+
+        # Tab bar
+        self._tab_row = tk.Frame(self.root, bg=BG2)
+        self._tab_row.pack(fill="x", pady=(10, 0))
+        self._border_frame = tk.Frame(self.root, bg=t["BORDER"], height=1)
+        self._border_frame.pack(fill="x")
+
+        # Content area
+        self._content = tk.Frame(self.root, bg=BG)
+        self._content.pack(fill="both", expand=True)
+
+    # ── Public API for modules ─────────────────────────────────────────────
+
+    def add_tab(self, tab_id: str, display_name: str, frame) -> None:
+        """
+        Register a tab.  Called by modules in their register() method.
+        tab_id       — internal key, e.g. "TRACKER"
+        display_name — label shown in the button
+        frame        — tk.Frame already created inside self._content
+        """
+        import tkinter as tk
+        t = theme.T()
+        b = tk.Button(
+            self._tab_row, text=display_name,
+            command=lambda n=tab_id: self._switch_tab(n),
+            bg=t["BG2"], fg=t["MUTED"], relief="flat", bd=0,
+            font=("Courier", 9, "bold"), padx=18, pady=8,
+            cursor="hand2", activebackground=t["BG3"],
+            activeforeground=t["TEXT"])
+        b.pack(side="left")
+        self._tab_btns[tab_id]   = b
+        self._tab_frames[tab_id] = frame
+        if tab_id not in self._tab_order:
+            self._tab_order.append(tab_id)
+
+        self._tab_order.sort(
+            key=lambda x: TAB_ORDER.index(x)
+            if x in TAB_ORDER
+            else 999
+        )
+   
+        for btn in self._tab_btns.values():
+            btn.pack_forget()
+
+        for tid in self._tab_order:
+            self._tab_btns[tid].pack(side="left")
+
+
+
+    def update_status_dot(self, active: bool, paused: bool = False,
+                          project: str = "", elapsed: float = 0.0) -> None:
+        """Called by the tracker module to update the header dot + tray icon.
+
+        project / elapsed are optional — when supplied the tray tooltip shows
+        e.g. "Nikhil Paricreations · 1h 23m" instead of a generic string.
+        """
+        t = theme.T()
+        col = t["ACCENT"] if active else (t["AMBER"] if paused else t["MUTED"])
+        try:
+            self._status_dot.config(fg=col)
+        except Exception:
+            pass
+        # Keep tray icon in sync — green when tracking, amber when paused, grey otherwise
+        try:
+            if self._tray is not None:
+                img = self._make_tray_icon(active=active, paused=paused)
+                if img is not None:
+                    self._tray.icon = img
+                    if active and project:
+                        dur = helpers.fmt_duration(elapsed) if elapsed > 0 else ""
+                        tip = f"{project}  ·  {dur}" if dur else project
+                    elif paused and project:
+                        tip = f"{project}  ·  paused"
+                    else:
+                        tip = "TrackIt — idle"
+                    self._tray.title = tip
+        except Exception:
+            pass
+
+    def update_auto_badge(self, on: bool) -> None:
+        """Called by the tracker module when auto mode is toggled."""
+        t = theme.T()
+        try:
+            self._auto_badge.config(
+                bg=t["ACCENT"] if on else t["MUTED"],
+                fg=t["BG"] if on else t["BG3"])
+        except Exception:
+            pass
+
+    # ── Tab switching ──────────────────────────────────────────────────────
+
+    def _switch_tab(self, tab_id: str) -> None:
+        import tkinter as tk
+        t = theme.T()
+        for tid, frame in self._tab_frames.items():
+            frame.pack_forget()
+            if tid in self._tab_btns:
+                self._tab_btns[tid].config(fg=t["MUTED"], bg=t["BG2"])
+        if tab_id in self._tab_frames:
+            self._tab_frames[tab_id].pack(fill="both", expand=True)
+            if tab_id in self._tab_btns:
+                self._tab_btns[tab_id].config(fg=t["ACCENT"], bg=t["BG3"])
+        self._active_tab = tab_id
+        bus.emit("app.tab_switched", tab_name=tab_id)
+
+    # ── Theme ──────────────────────────────────────────────────────────────
+
+    def _toggle_theme(self) -> None:
+        new = "light" if theme.name() == "dark" else "dark"
+        theme.set_theme(new)
+        try:
+            d = db.load_data()
+            d.setdefault("settings", {})["theme"] = new
+            db.save_data(d)
+        except Exception:
+            pass
+
+    def _on_theme_changed(self, theme_name: str) -> None:
+        """Recolor every chrome widget when theme switches."""
+        t = theme.T()
+        BG = t["BG"]; BG2 = t["BG2"]; BG3 = t["BG3"]
+        ACCENT = t["ACCENT"]; TEXT = t["TEXT"]; MUTED = t["MUTED"]
+        try:
+            self.root.configure(bg=BG)
+            self._hdr_frame.configure(bg=BG)
+            self._track_lbl.configure(bg=BG, fg=ACCENT)
+            self._it_lbl.configure(bg=BG, fg=TEXT)
+            self._ver_lbl.configure(bg=BG, fg=MUTED)
+            self._status_dot.configure(bg=BG)
+            self._auto_badge.configure(bg=ACCENT, fg=BG)
+            self._theme_btn.configure(
+                text="  ☀ LIGHT  " if theme_name == "dark" else "  ☾ DARK  ",
+                bg=BG3, fg=TEXT, highlightbackground=t["BORDER"])
+            self._tab_row.configure(bg=BG2)
+            self._border_frame.configure(bg=t["BORDER"])
+            self._content.configure(bg=BG)
+            # Recolor all tab buttons
+            for tid, btn in self._tab_btns.items():
+                if tid == self._active_tab:
+                    btn.configure(fg=ACCENT, bg=BG3,
+                                  activebackground=BG3, activeforeground=ACCENT)
+                else:
+                    btn.configure(fg=MUTED, bg=BG2,
+                                  activebackground=BG3, activeforeground=TEXT)
+        except Exception:
+            pass
+
+    # ── Window management ──────────────────────────────────────────────────
+
+    def _hide_window(self):
+        self.root.withdraw()
+
+    def _show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+
+    def quit(self):
+        """Stop background services (bounded wait, never blocks exit indefinitely), then tear down the app."""
+        try:
+            self.background_services.stop(timeout=2.0)
+        except Exception:
+            pass
+        bus.emit("app.quit")
+        bus.clear_all()
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+
+    # ── System tray ────────────────────────────────────────────────────────
+
+    def _make_tray_icon(self, active: bool = False, paused: bool = False):
+        """Return a PIL Image for the tray icon.
+
+        green  (200, 241,  53) — actively tracking
+        amber  (232, 160,  32) — project open but paused / idle
+        grey   (107, 107, 122) — not tracking
+        """
+        try:
+            from PIL import Image, ImageDraw
+            img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            d   = ImageDraw.Draw(img)
+            col = ((200, 241, 53) if active
+                   else ((232, 160, 32) if paused else (107, 107, 122)))
+            d.ellipse([4, 4, 60, 60], fill=col)
+            return img
+        except Exception:
+            return None
+
+    def _setup_tray(self):
+        try:
+            from pystray import Icon, Menu, MenuItem
+
+            menu = Menu(
+                MenuItem("Open TrackIt",
+                         lambda *_: self.root.after(0, self._show_window),
+                         default=True),
+                MenuItem("Quit",
+                         lambda *_: self.root.after(0, self.quit)))
+            self._tray = Icon(
+                "TrackIt",
+                self._make_tray_icon(False),
+                "TrackIt",
+                menu)
+            threading.Thread(target=self._tray.run, daemon=True).start()
+        except Exception:
+            self._tray = None
+
+    # ── Main entry point ───────────────────────────────────────────────────
+
+    def run(self):
+        self._setup_tray()
+        self.background_services.start()
+        self.root.mainloop()
+
+
+# ── Entry point ────────────────────────────────────────────────────────────
+
+def main():
+    try:
+        import winreg
+        import win32gui
+        import psutil
+    except ImportError:
+        print("Run:  py -m pip install -r requirements.txt")
+        sys.exit(1)
+    TrackItApp().run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+{
+  "company": "Akshay Creations",
+  "publisher_url": "https://paricreations.com",
+  "support_url": "https://paricreations.com/trackit/support",
+  "contact_email": "hello@paricreations.com",
+  "copyright": "Copyright \u00a9 2026 Akshay Creations",
+  "cert_pfx": "tools/keys/trackit_cert.pfx",
+  "cert_password": ""
+}

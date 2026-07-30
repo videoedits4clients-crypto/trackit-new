@@ -1,0 +1,11 @@
+{
+  "name": "studio",
+  "label": "TrackItStudio",
+  "version": "43",
+  "modules": [
+    "tracker",
+    "history",
+    "reports",
+    "settings"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "free",
+  "label": "TrackItFree",
+  "version": "43",
+  "modules": [
+    "tracker",
+    "history",
+    "settings"
+  ]
+}

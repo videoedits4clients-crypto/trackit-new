@@ -1,0 +1,13 @@
+{
+  "name": "enterprise",
+  "label": "TrackIt Enterprise",
+  "version": "43",
+  "modules": [
+    "tracker",
+    "history",
+    "reports",
+    "exports",
+    "invoices",
+    "settings"
+  ]
+}

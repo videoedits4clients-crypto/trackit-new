@@ -1,0 +1,72 @@
+"""
+Application configuration management.
+
+Centralizes every environment-driven setting behind a single, typed
+`Settings` object (via `pydantic-settings`) instead of scattering
+`os.environ.get(...)` calls across the codebase. Benefits:
+
+- One source of truth: every module reads config through `get_settings()`.
+- Type safety: wrong types (e.g. a non-boolean `DEBUG`) fail fast at startup
+  instead of causing subtle bugs deep in the code.
+- Environment portability: local dev reads from a `.env` file; Railway (or
+  any other host) supplies the same variable names as real environment
+  variables — no code change needed between environments.
+- Testability: `get_settings()` is `lru_cache`d per-process, but tests can
+  still override it by constructing `Settings(...)` directly or monkeypatching
+  environment variables before the first call.
+"""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed application settings, populated from environment variables / .env."""
+
+    # --- App metadata ---
+    APP_NAME: str = "TrackIt Licensing Backend"
+    APP_VERSION: str = "0.1.0"
+    ENVIRONMENT: str = "development"  # development | staging | production
+    DEBUG: bool = False
+
+    # --- API ---
+    API_V1_PREFIX: str = "/api/v1"
+
+    # --- CORS ---
+    # Comma-separated list of allowed origins, or "*" to allow any origin.
+    ALLOWED_ORIGINS: str = "*"
+
+    # --- Database ---
+    # Defaults to a local SQLite file so the project runs with zero external
+    # setup. Railway injects a Postgres DATABASE_URL automatically when a
+    # Postgres plugin is attached to the service.
+    DATABASE_URL: str = "sqlite:///./trackit_dev.db"
+
+    # --- Logging ---
+    LOG_LEVEL: str = "INFO"
+
+    # --- Security placeholder ---
+    # Not used yet (no auth scheme is implemented). Reserved so the licensing
+    # implementation can start signing/verifying tokens without a config
+    # migration.
+    SECRET_KEY: str = "change-me-in-production"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        """`ALLOWED_ORIGINS` parsed into the list shape CORSMiddleware expects."""
+        if self.ALLOWED_ORIGINS.strip() == "*":
+            return ["*"]
+        return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide `Settings` instance, constructed once and cached."""
+    return Settings()

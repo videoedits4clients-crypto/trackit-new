@@ -39,9 +39,16 @@ from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401  registers every model on Base.metadata
 from app.core import license_signature as sigmod
+from app.core.config import get_settings
 from app.database.base import Base
 from app.database.session import enable_sqlite_foreign_keys, get_db
 from app.main import app as fastapi_app
+
+# A fixed admin key for tests only -- never a real credential. The `client`
+# fixture below configures the app to expect this exact value and sends it
+# on every request, so none of the existing admin-endpoint tests (written
+# before Milestone H's auth) need to change to keep passing.
+TEST_ADMIN_API_KEY = "test-admin-key-do-not-use-in-production"
 from app.models.app_version import AppVersion
 from app.models.blacklisted_license import BlacklistedLicense
 from app.models.customer import Customer
@@ -76,9 +83,8 @@ def db_session(test_engine):
         session.close()
 
 
-@pytest.fixture()
-def client(test_engine):
-    """A `TestClient` whose `get_db` dependency is overridden onto `test_engine`."""
+def _override_get_db(test_engine):
+    """Shared by every `TestClient`-building fixture below -- points `get_db` at the isolated `test_engine`."""
     testing_session_local = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
     def override_get_db():
@@ -92,7 +98,41 @@ def client(test_engine):
         finally:
             db.close()
 
-    fastapi_app.dependency_overrides[get_db] = override_get_db
+    return override_get_db
+
+
+@pytest.fixture()
+def client(test_engine, monkeypatch):
+    """
+    A `TestClient` whose `get_db` dependency is overridden onto `test_engine`,
+    and whose every request carries a valid admin API key by default (see
+    `TEST_ADMIN_API_KEY` above) -- `get_settings()` is `lru_cache`d, so the
+    only reliable way to point it at a known test value is mutating the
+    already-cached `Settings` instance's attribute directly, which is what
+    `monkeypatch.setattr` does here (and reverts automatically after the
+    test, same as it does for `app.core.license_signature`'s public key in
+    `make_license_key` below).
+    """
+    monkeypatch.setattr(get_settings(), "ADMIN_API_KEY", TEST_ADMIN_API_KEY)
+    fastapi_app.dependency_overrides[get_db] = _override_get_db(test_engine)
+    with TestClient(
+        fastapi_app, headers={"Authorization": f"Bearer {TEST_ADMIN_API_KEY}"}
+    ) as test_client:
+        yield test_client
+    fastapi_app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def unauthenticated_client(test_engine, monkeypatch):
+    """
+    Same DB wiring and the same configured `TEST_ADMIN_API_KEY` as `client`,
+    but with no default `Authorization` header at all -- for Milestone H's
+    auth tests: asserting what happens with no key, a wrong key (passed
+    per-request), and confirming the genuinely public routes stay reachable
+    with none.
+    """
+    monkeypatch.setattr(get_settings(), "ADMIN_API_KEY", TEST_ADMIN_API_KEY)
+    fastapi_app.dependency_overrides[get_db] = _override_get_db(test_engine)
     with TestClient(fastapi_app) as test_client:
         yield test_client
     fastapi_app.dependency_overrides.clear()

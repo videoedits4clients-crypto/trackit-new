@@ -12,6 +12,11 @@ and returns a clean 409 on a duplicate `version` instead of a raw DB error.
 convention (no route collision actually exists yet, since there is no
 `GET /{version_id}` this phase -- flagged so a future addition of one
 doesn't accidentally shadow `/latest`).
+
+Milestone H: every route except `GET /latest` requires `require_admin_auth`,
+applied per-route (not for the whole router, via `app.api.v1.router`)
+precisely because `GET /latest` must stay reachable without it -- it's
+called daily by every desktop install's `UpdateChecker`, not admin tooling.
 """
 from typing import Literal
 from uuid import UUID
@@ -25,6 +30,7 @@ from app.api.deps import (
     get_pagination,
 )
 from app.core.exceptions import NotFoundError
+from app.core.security import require_admin_auth
 from app.repositories.app_version_repository import AppVersionRepository
 from app.schemas.app_version import AppVersionCreate, AppVersionResponse, AppVersionUpdate
 from app.schemas.common import Page, SuccessResponse
@@ -40,6 +46,7 @@ AppVersionSort = Literal["version", "-version", "published_at", "-published_at"]
     response_model=SuccessResponse[Page[AppVersionResponse]],
     summary="List app versions",
     description="Paginated, sortable list of published releases.",
+    dependencies=[Depends(require_admin_auth)],
 )
 def list_app_versions(
     sort: AppVersionSort | None = Query(None, description="Sort field; prefix with '-' for descending."),
@@ -80,6 +87,7 @@ def get_latest_app_version(
     summary="Publish a new version",
     description="If `is_latest=true`, automatically unsets whichever version previously held it.",
     responses={409: {"description": "Version already exists"}},
+    dependencies=[Depends(require_admin_auth)],
 )
 def create_app_version(
     payload: AppVersionCreate, service: AppVersionService = Depends(get_app_version_service)
@@ -94,6 +102,7 @@ def create_app_version(
     summary="Update a version",
     description="Setting `is_latest=true` automatically unsets whichever other version previously held it.",
     responses={404: {"description": "Version not found"}, 409: {"description": "Version already exists"}},
+    dependencies=[Depends(require_admin_auth)],
 )
 def update_app_version(
     version_id: UUID,
@@ -114,6 +123,7 @@ def update_app_version(
     description="A hard delete -- no business rule applies. Deleting the current latest version "
     "simply leaves none flagged latest until a new one is published.",
     responses={404: {"description": "Version not found"}},
+    dependencies=[Depends(require_admin_auth)],
 )
 def delete_app_version(
     version_id: UUID, repo: AppVersionRepository = Depends(get_app_version_repository)

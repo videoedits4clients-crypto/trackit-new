@@ -1,49 +1,65 @@
 """
-Authentication placeholder — for the ADMIN API only.
+Admin API authentication.
 
-Licensing itself (verifying a customer's license key is genuine) is fully
-implemented and does NOT depend on this file: `app/core/license_signature.py`
-Ed25519-verifies every key presented to `POST /activations` before it ever
-touches the database. That's real cryptographic authentication of the
-*license key*, already live.
+Every admin-only route depends on `require_admin_auth` -- see
+`app.api.v1.router` for the six fully-admin routers (customers,
+licenses, machines, blacklist, license_events, stats), which apply it
+once at router-inclusion time, and
+`app.api.v1.endpoints.activations`/`app_versions` for the two routers
+that mix genuinely public, desktop-facing routes with admin-only ones
+on the SAME router and so apply it per-route instead.
 
-What remains genuinely unimplemented is authentication of the *caller* of
-the admin CRUD API (`/customers`, `/licenses`, `/machines`, `/blacklist`,
-`/app-versions`, `/license-events`, `/stats`) — those routes accept any
-request from anyone who can reach this backend, with no API key or JWT
-check at all. That is a real, known gap: fine for admin/Postman-only
-internal use (this project's scope so far), but it must be closed with a
-real auth scheme before this backend (or its admin routes specifically) is
-ever exposed on the open internet.
+Licensing itself -- verifying a customer's license key is genuine -- is
+unrelated and unaffected: `app/core/license_signature.py`
+Ed25519-verifies every key presented to `POST /activations` before it
+ever touches the database, independent of anything in this file.
 
-`AuthPlaceholderMiddleware` exists so that seam is ready when that auth
-scheme is designed:
+A single static key (`Settings.ADMIN_API_KEY`), checked via
+`Authorization: Bearer <key>`, constant-time compared
+(`secrets.compare_digest`) to avoid a timing side-channel. Deliberately
+not a JWT/session scheme: there is exactly one operator today, using
+Postman/curl directly, no login UI -- a shared static key is the
+right-sized mechanism for that, not something to build a heavier scheme
+for on spec. Revisit if/when a real multi-admin panel exists.
 
-- The composition root (`app.main`) already has the `add_middleware(...)`
-  call wired in, in the correct position (after CORS, before routes execute).
-- When real auth is designed, only THIS file changes — verify a header,
-  raise `HTTPException(401)` on failure, attach the principal to
-  `request.state` on success. `app.main` and every route stay untouched.
+Fails closed: an empty/unconfigured `ADMIN_API_KEY` rejects every admin
+request rather than silently leaving the API open -- a forgotten
+environment variable should not reopen this.
 
-Currently it is a strict no-op: it forwards every request unmodified.
+A FastAPI dependency, not middleware (Milestone H). The two mixed
+routers above are exactly why: a blanket per-request middleware check
+would need its own hardcoded path-exemption list to reimplement what
+FastAPI's routing already knows, and getting that list wrong in either
+direction is a real risk -- block a legitimate desktop call, or leave
+an admin route unprotected. A dependency applied exactly where needed
+means "is this route protected" is always answered by looking at the
+route itself, not a separate list in a different file.
 """
-import logging
+import secrets
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
+from fastapi import Header
 
-logger = logging.getLogger(__name__)
+from app.core.config import get_settings
+from app.core.exceptions import UnauthorizedError
+
+_SCHEME_PREFIX = "Bearer "
 
 
-class AuthPlaceholderMiddleware(BaseHTTPMiddleware):
-    """No-op stand-in for future ADMIN API authentication (see module docstring)."""
+def require_admin_auth(authorization: str | None = Header(default=None)) -> None:
+    """
+    FastAPI dependency -- add via `Depends(require_admin_auth)` to any
+    route or router that should require the admin API key. Raises
+    `UnauthorizedError` (401) on a missing, malformed, or wrong key.
+    Returns `None`; callers use this for its side effect (raise or not),
+    not its return value.
+    """
+    expected = get_settings().ADMIN_API_KEY
+    if not expected:
+        raise UnauthorizedError("Admin API is not configured -- no ADMIN_API_KEY is set.")
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # TODO(admin-auth): verify an API key / JWT here for the admin CRUD
-        # routes once that auth scheme is designed, and reject unauthenticated
-        # requests to them. Does NOT affect /activations' license-key
-        # verification, which is separate and already implemented
-        # (app/core/license_signature.py). Until this is done, every
-        # request passes through unchecked.
-        return await call_next(request)
+    if not authorization or not authorization.startswith(_SCHEME_PREFIX):
+        raise UnauthorizedError("Missing or malformed Authorization header.")
+
+    provided = authorization[len(_SCHEME_PREFIX):]
+    if not secrets.compare_digest(provided, expected):
+        raise UnauthorizedError("Invalid admin API key.")

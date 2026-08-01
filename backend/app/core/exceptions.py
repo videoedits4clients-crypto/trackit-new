@@ -80,6 +80,17 @@ class ForbiddenError(AppError):
     error_code = "forbidden"
 
 
+class UnauthorizedError(AppError):
+    """Missing or invalid credentials -- distinct from `ForbiddenError` (403),
+    which is for an authenticated-but-not-permitted case. This project has no
+    such case yet (the one caller, `require_admin_auth`, only ever has "no
+    valid key" to report), but keeping the two separate matches their actual
+    HTTP semantics rather than reusing 403 for both."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    error_code = "unauthorized"
+
+
 def _error_response(status_code: int, error_code: str, message: str) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,

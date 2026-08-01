@@ -6,7 +6,7 @@ from tkinter import messagebox
 
 from core.shared.events import bus
 from core.shared import database as db, theme
-from core.shared.helpers import mk_btn, is_startup_enabled, set_startup, bind_mousewheel
+from core.shared.helpers import mk_btn, is_startup_enabled, set_startup, bind_mousewheel, send_toast
 from core.shared.logging import log
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError
 from core import config as _config
@@ -47,6 +47,10 @@ class SettingsUI:
         # two independent locks that don't coordinate with each other.
         self._license_manager = app.license_manager
         self._banner_lbl = None  # reassigned each _build_content() run; see _refresh_banner()
+        # Milestone G: guards against a second mandatory-update dialog
+        # stacking on top of one already open (e.g. two checks landing
+        # close together during manual testing with a shortened interval).
+        self._mandatory_update_dialog_open = False
 
     def build(self, parent) -> tk.Frame:
         t = theme.T()
@@ -54,6 +58,7 @@ class SettingsUI:
         self._build_content()
         bus.on("app.theme_changed", self._on_theme_changed)
         bus.on("license.revalidated", self._on_license_revalidated)
+        bus.on("update.checked", self._on_update_checked)
         return self._frame
 
     def _on_theme_changed(self, theme_name=None, **kwargs):
@@ -94,6 +99,51 @@ class SettingsUI:
             self._banner_lbl.config(text=banner.message, fg=colors.get(banner.level, t["MUTED"]))
         except Exception:
             pass
+
+    def _on_update_checked(self, status=None, **kwargs):
+        """
+        `core/app.py`'s `_UpdateCheckBridge` already marshals this event
+        onto the Tk thread before emitting it; re-hopping via `root.after`
+        here too is free and matches every other handler's defensive style.
+        """
+        try: self._app.root.after(0, lambda: self._handle_update_status(status))
+        except Exception: pass
+
+    def _handle_update_status(self, status):
+        """
+        Purely a level -> action mapping -- the actual decision (mandatory
+        vs. optional vs. none) was already made by `UpdateChecker`; this
+        just renders the outcome, the same division of responsibility
+        `_refresh_banner()` uses for license state.
+        """
+        if status is None or status.kind == "none":
+            return
+
+        from modules.settings import strings
+
+        current = _config.build_version()
+        latest = status.latest.version if status.latest else "?"
+
+        if status.kind == "mandatory":
+            if self._mandatory_update_dialog_open:
+                return
+            from modules.settings.update_dialogs import show_mandatory_update_dialog
+
+            def _on_close():
+                self._mandatory_update_dialog_open = False
+
+            self._mandatory_update_dialog_open = True
+            show_mandatory_update_dialog(
+                self._app.root, theme.T(),
+                current_version=current, latest_version=latest,
+                download_url=status.latest.download_url if status.latest else None,
+                on_close=_on_close,
+            )
+        elif status.kind == "optional":
+            send_toast(
+                strings.OPTIONAL_UPDATE_TOAST_TITLE,
+                strings.OPTIONAL_UPDATE_TOAST_BODY.format(current=current, latest=latest),
+            )
 
     def _rebuild_theme(self):
         t = theme.T()

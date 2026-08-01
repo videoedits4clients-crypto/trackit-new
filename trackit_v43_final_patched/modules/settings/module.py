@@ -21,3 +21,4 @@ class Module:
         if self._ui:
             bus.off("app.theme_changed", self._ui._on_theme_changed)
             bus.off("license.revalidated", self._ui._on_license_revalidated)
+            bus.off("update.checked", self._ui._on_update_checked)

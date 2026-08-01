@@ -73,6 +73,31 @@ class _RevalidationBridge:
         return state
 
 
+class _UpdateCheckBridge:
+    """
+    Same shape and same reason as `_RevalidationBridge`, wrapping
+    `UpdateChecker` instead: `core/app.py` cannot import
+    `modules/settings/...` directly to show a dialog or toast (this
+    file's own docstring -- "core never imports module internals"), so
+    bus-emitting `"update.checked"` is the only way to hand the result to
+    whatever reacts to it. Kept as a separate small class rather than
+    generalizing the two bridges into one -- see the Milestone G
+    implementation report for why.
+    """
+
+    def __init__(self, checker, root):
+        self._checker = checker
+        self._root = root
+
+    def is_due(self) -> bool:
+        return self._checker.is_due()
+
+    def run(self):
+        status = self._checker.run()
+        self._root.after(0, lambda: bus.emit("update.checked", status=status))
+        return status
+
+
 class TrackItApp:
     """
     Thin application shell.
@@ -198,7 +223,9 @@ class TrackItApp:
             base_url=config.backend_base_url(), timeout=config.backend_request_timeout()
         )
         scheduler = _RevalidationBridge(ValidationScheduler(self.license_manager), self.root)
-        update_checker = UpdateChecker(activation_client, current_version=config.build_version())
+        update_checker = _UpdateCheckBridge(
+            UpdateChecker(activation_client, current_version=config.build_version()), self.root
+        )
         return BackgroundServices([scheduler, update_checker])
 
     # ── Root window ────────────────────────────────────────────────────────

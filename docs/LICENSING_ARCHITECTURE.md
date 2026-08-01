@@ -299,8 +299,32 @@ accidentally ship enabled.
 (`GET /versions/latest`, returns `None` on a 404 — no version currently
 marked latest), compares the running version against `minimum_supported`
 (→ `"mandatory"`) and `version` (→ `"optional"` if behind, else
-`"none"`). **The UI surface for this (mandatory/optional dialogs) has not
-been built yet** — see §16, Known Limitations.
+`"none"`).
+
+**UI surface (Milestone G):** `core/app.py`'s `_UpdateCheckBridge` wraps
+`UpdateChecker` exactly like `_RevalidationBridge` wraps
+`ValidationScheduler` — it marshals each tick's `UpdateStatus` onto the
+Tk thread and bus-emits `"update.checked"`, since `core/app.py` cannot
+import `modules/settings/...` directly. `SettingsUI` subscribes and maps
+the outcome to a UI action (no decision logic of its own — the
+mandatory/optional/none decision was already made by `UpdateChecker`):
+
+- `"mandatory"` → `modules/settings/update_dialogs.show_mandatory_update_dialog()`,
+  a modal built on the shared `open_modal()` helper. Not a hard lockout —
+  the user can dismiss it ("Remind Me Later") and keep using the app; it
+  reappears on the next check for as long as the version stays below
+  `minimum_supported`, which `UpdateChecker`'s own daily interval already
+  throttles to at most once a day. A guard flag in `SettingsUI`
+  (`_mandatory_update_dialog_open`) prevents a second dialog stacking on
+  top of one already open.
+- `"optional"` → `send_toast()` (already existed, already proven safe to
+  call off the Tk thread by the tracker module's daily-summary toast) —
+  no dialog, no blocking.
+- `"none"` → no action.
+
+All user-facing text (dialog title/heading/body/buttons, toast
+title/body) lives in `modules/settings/strings.py`, not inline in the
+dialog-building code.
 
 ---
 
@@ -406,7 +430,6 @@ been built yet** — see §16, Known Limitations.
   authentication.** Fine for admin/Postman-only internal use (this
   project's scope so far); must be closed before public exposure.
 - No rate limiting on `/activations`.
-- `UpdateChecker` runs silently — no mandatory/optional update UI yet.
 - No self-service "list my other devices" endpoint — a user hitting the
   device limit is currently directed to release from another machine or
   contact support.
@@ -422,13 +445,11 @@ been built yet** — see §16, Known Limitations.
 
 1. Admin API authentication (API key or JWT) — highest priority before
    any public backend exposure.
-2. `UpdateChecker` UI (mandatory/optional dialogs, `send_toast()` for
-   optional).
-3. Rate limiting on `/activations`.
-4. Self-service device list/release endpoint.
-5. Real code-signing certificate + a genuine installer smoke test in a
+2. Rate limiting on `/activations`.
+3. Self-service device list/release endpoint.
+4. Real code-signing certificate + a genuine installer smoke test in a
    clean environment ahead of first public release.
-6. Team/floating licenses, multi-product support — explicitly deferred,
+5. Team/floating licenses, multi-product support — explicitly deferred,
    real schema/design work when actually needed (see the original
    architecture doc's own §12 for the full discussion of why these are
    deliberately not built prematurely).

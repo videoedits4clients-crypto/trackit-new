@@ -18,11 +18,11 @@
 - **Test coverage** — 151 desktop tests, 113 backend tests, all green, zero known regressions.
 - **Layering & dependency direction** — repositories persist, services orchestrate, endpoints translate; `LicenseManager` is the sole desktop orchestrator; UI holds no business logic; confirmed via a full reverse-import sweep (zero violations found).
 - **Documentation** — every public class/function in the licensing-critical path now has a docstring; module-level docs updated to match current, not historical, behavior.
+- **Update checker UI** (Milestone G) — mandatory updates get a dismissible-but-recurring modal dialog; optional updates get a toast; verified live against a real backend for all three outcomes (mandatory/optional/none), including confirming the dialog's open/close guard actually tracks a real Toplevel window's lifecycle, not just the call that creates it.
 
 ## ⚠ Remaining technical debt
 
 - No rate limiting on `/activations`.
-- `UpdateChecker` has no UI surface yet (runs silently in the background).
 - No self-service "list my other devices" endpoint for device-limit resolution.
 - `ALLOWED_ORIGINS=*` (low risk today, no browser-based admin frontend exists).
 - No code-signing certificate configured in the environment used to build/verify this project — installer signing is currently skipped, not failing.
@@ -38,5 +38,4 @@
 2. Decide whether the backend goes fully public or stays behind a private network/VPN for the interim, if #1 isn't done first.
 3. Add rate limiting to `/activations`.
 4. Configure a real code-signing certificate and run one full clean-environment installer walkthrough.
-5. Build the `UpdateChecker` UI surface.
-6. Everything else in "Remaining technical debt" — non-blocking, address opportunistically.
+5. Everything else in "Remaining technical debt" — non-blocking, address opportunistically.

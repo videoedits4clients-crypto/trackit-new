@@ -46,10 +46,19 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     # --- Security placeholder ---
-    # Not used yet (no auth scheme is implemented). Reserved so the licensing
-    # implementation can start signing/verifying tokens without a config
-    # migration.
+    # Not used yet. Reserved for a future session/JWT scheme -- distinct from
+    # ADMIN_API_KEY below, which is the mechanism actually in use today.
     SECRET_KEY: str = "change-me-in-production"
+
+    # --- Admin API authentication ---
+    # A single static key, checked via `Authorization: Bearer <key>` by
+    # `app.core.security.require_admin_auth` on every admin-only route (see
+    # that module for exactly which routes). Empty by default -- fails
+    # closed: an unconfigured key rejects every admin request rather than
+    # silently leaving the API open. Deliberately separate from SECRET_KEY
+    # above, which is reserved for a different, still-undesigned future use
+    # (session/JWT signing) -- conflating the two would be confusing later.
+    ADMIN_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

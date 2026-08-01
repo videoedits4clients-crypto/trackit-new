@@ -2,10 +2,15 @@
 FastAPI application entrypoint / composition root.
 
 Builds the `FastAPI` app instance and wires together everything defined
-elsewhere: logging, settings, CORS, the auth placeholder middleware, global
-exception handlers, and the versioned API router. Deliberately thin — this
-file should only ever grow by one line per new cross-cutting concern; actual
-behavior belongs in `app.core` / `app.api` / `app.services`.
+elsewhere: logging, settings, CORS, global exception handlers, and the
+versioned API router. Deliberately thin — this file should only ever grow
+by one line per new cross-cutting concern; actual behavior belongs in
+`app.core` / `app.api` / `app.services`.
+
+Admin API authentication (`app.core.security.require_admin_auth`) is a
+FastAPI dependency applied per-router/per-route in `app.api.v1.router` and
+the individual endpoint modules, not a middleware registered here — see
+that module's docstring for why.
 
 Run locally with: `uvicorn app.main:app --reload`
 """
@@ -20,7 +25,6 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
 from app.core.request_context import RequestIDMiddleware
-from app.core.security import AuthPlaceholderMiddleware
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -52,21 +56,20 @@ app = FastAPI(
 # the response) -- verified directly against Starlette's
 # `build_middleware_stack()` source, not assumed. Added in this order:
 #
-#   Auth -> CORS -> RequestID
+#   CORS -> RequestID
 #
 # ...to get this actual wrap order (outermost to innermost):
 #
-#   RequestID -> CORS -> Auth -> routes
+#   RequestID -> CORS -> routes
 #
 # RequestID outermost: every request/response carries a correlation ID
 # regardless of what happens downstream. CORS next: it must see every
-# request, including ones Auth will later reject with a 401, so a browser
-# gets a proper CORS-headered error instead of an opaque CORS failure.
-# (Phase 1 originally added CORS before Auth expecting this same outcome,
-# but given the "last added = outermost" rule that actually put Auth
-# outside CORS -- a latent ordering bug, harmless only because Auth is
-# still a no-op. Corrected here while adding the third middleware.)
-app.add_middleware(AuthPlaceholderMiddleware)
+# request, including ones a route's `require_admin_auth` dependency will
+# later reject with a 401, so a browser gets a proper CORS-headered error
+# instead of an opaque CORS failure. (Milestone H removed the Auth
+# middleware that used to sit between these two -- admin authentication is
+# now a per-route dependency, not a cross-cutting middleware; see
+# `app.core.security`.)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,

@@ -11,6 +11,12 @@ before doing anything else (see `app.core.license_signature`).
 mirroring `license-events` exactly: no `PATCH`/`DELETE` routes exist at
 all, and `ActivationRepository` already behaves this way by convention
 (append-only, `create()` is the only write path anything routine uses).
+
+Milestone H: the two `GET` routes require `require_admin_auth`, applied
+per-route (not for the whole router, via `app.api.v1.router`) precisely
+because the two `POST` routes above must stay reachable without it --
+those are the desktop's own calls, gated by Ed25519 signature verification
+instead (`ActivationService.activate()`), not the admin API key.
 """
 from uuid import UUID
 
@@ -18,6 +24,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import PaginationParams, get_activation_repository, get_activation_service, get_pagination
 from app.core.exceptions import NotFoundError
+from app.core.security import require_admin_auth
 from app.repositories.activation_repository import ActivationRepository
 from app.schemas.activation import ActivationResponse
 from app.schemas.activation_flow import ActivationRequest, ActivationResult, LicenseSummary, ReleaseRequest
@@ -88,6 +95,7 @@ def release(
     summary="List activation attempts",
     description="Paginated, filterable, read-only audit trail of every activation attempt "
     "(success or failure). Filter by license, machine, or success.",
+    dependencies=[Depends(require_admin_auth)],
 )
 def list_activations(
     license_id: UUID | None = Query(None),
@@ -113,6 +121,7 @@ def list_activations(
     response_model=SuccessResponse[ActivationResponse],
     summary="Get an activation attempt",
     responses={404: {"description": "Activation not found"}},
+    dependencies=[Depends(require_admin_auth)],
 )
 def get_activation(
     activation_id: UUID, repo: ActivationRepository = Depends(get_activation_repository)

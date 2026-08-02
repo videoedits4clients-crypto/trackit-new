@@ -135,6 +135,67 @@ def test_release_posts_key_and_fingerprint(client):
     assert kwargs["json"] == {"license_key": "TRACKIT-abc.def", "machine_fingerprint": "fp-1"}
 
 
+def test_list_devices_parses_devices_and_posts_key_and_fingerprint(client):
+    body = {
+        "success": True,
+        "data": {
+            "devices": [
+                {
+                    "machine_id": "11111111-1111-1111-1111-111111111111",
+                    "computer_name": "OFFICE-PC",
+                    "windows_version": "10.0.19045",
+                    "cpu_name": "Test CPU",
+                    "app_version": "43.0.0",
+                    "last_seen": "2026-01-01T00:00:00Z",
+                    "is_current": True,
+                },
+                {
+                    "machine_id": "22222222-2222-2222-2222-222222222222",
+                    "computer_name": "LAPTOP",
+                    "windows_version": None,
+                    "cpu_name": None,
+                    "app_version": None,
+                    "last_seen": "2026-01-02T00:00:00Z",
+                    "is_current": False,
+                },
+            ]
+        },
+    }
+    with patch("requests.request", return_value=_mock_response(200, body)) as mock_request:
+        devices = client.list_devices(license_key="TRACKIT-abc.def", machine_fingerprint="fp-1")
+
+    assert len(devices) == 2
+    assert devices[0].machine_id == "11111111-1111-1111-1111-111111111111"
+    assert devices[0].computer_name == "OFFICE-PC"
+    assert devices[0].is_current is True
+    assert devices[1].is_current is False
+
+    args, kwargs = mock_request.call_args
+    assert args[0] == "POST"
+    assert args[1] == "http://127.0.0.1:8000/api/v1/activations/devices"
+    assert kwargs["json"] == {"license_key": "TRACKIT-abc.def", "machine_fingerprint": "fp-1"}
+
+
+def test_release_device_posts_key_and_machine_id(client):
+    body = {"success": True, "data": None}
+    with patch("requests.request", return_value=_mock_response(200, body)) as mock_request:
+        client.release_device(license_key="TRACKIT-abc.def", machine_id="11111111-1111-1111-1111-111111111111")
+
+    args, kwargs = mock_request.call_args
+    assert args[0] == "POST"
+    assert args[1] == "http://127.0.0.1:8000/api/v1/activations/devices/11111111-1111-1111-1111-111111111111/release"
+    assert kwargs["json"] == {"license_key": "TRACKIT-abc.def"}
+
+
+def test_release_device_wrong_license_raises_activation_error(client):
+    body = {"success": False, "request_id": "abc", "error": {"code": "machine_not_found", "message": "not found"}}
+    with patch("requests.request", return_value=_mock_response(404, body)):
+        with pytest.raises(ActivationError) as exc_info:
+            client.release_device(license_key="k", machine_id="x")
+
+    assert exc_info.value.code == "machine_not_found"
+
+
 def test_check_latest_version_returns_version_info(client):
     body = {
         "success": True,

@@ -310,6 +310,154 @@ def test_reset_devices_404(client):
 
 
 # ---------------------------------------------------------------------
+# Self-service device management (POST /devices, POST /devices/{id}/release)
+# ---------------------------------------------------------------------
+
+
+def test_list_devices_marks_caller_as_current_and_excludes_fingerprint(
+    client, make_license, make_license_key
+):
+    key = make_license_key()
+    make_license(license_key=key, max_devices=3)
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-1"))
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-2"))
+
+    response = client.post(
+        "/api/v1/activations/devices", json={"license_key": key, "machine_fingerprint": "fp-1"}
+    )
+    assert response.status_code == 200
+    devices = response.json()["data"]["devices"]
+    assert len(devices) == 2
+    assert sum(1 for d in devices if d["is_current"]) == 1
+    current = next(d for d in devices if d["is_current"])
+    assert current["computer_name"] == "TEST-PC"
+    for d in devices:
+        assert "machine_fingerprint" not in d
+
+
+def test_list_devices_excludes_released_devices(client, make_license, make_license_key):
+    key = make_license_key()
+    make_license(license_key=key, max_devices=3)
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-1"))
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-2"))
+    client.post("/api/v1/activations/release", json={"license_key": key, "machine_fingerprint": "fp-2"})
+
+    response = client.post(
+        "/api/v1/activations/devices", json={"license_key": key, "machine_fingerprint": "fp-1"}
+    )
+    devices = response.json()["data"]["devices"]
+    assert len(devices) == 1
+    assert devices[0]["is_current"] is True
+
+
+def test_list_devices_when_caller_never_activated_marks_none_current(
+    client, make_license, make_license_key
+):
+    """A brand-new device that just hit device_limit_reached won't appear in its own list yet."""
+    key = make_license_key()
+    make_license(license_key=key, max_devices=1)
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-1"))
+
+    response = client.post(
+        "/api/v1/activations/devices", json={"license_key": key, "machine_fingerprint": "fp-new"}
+    )
+    devices = response.json()["data"]["devices"]
+    assert len(devices) == 1
+    assert devices[0]["is_current"] is False
+
+
+def test_list_devices_unknown_license_returns_404(client, make_license_key):
+    key = make_license_key()
+    response = client.post(
+        "/api/v1/activations/devices", json={"license_key": key, "machine_fingerprint": "fp-1"}
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "license_not_found"
+
+
+def test_list_devices_invalid_signature_returns_403(client):
+    response = client.post(
+        "/api/v1/activations/devices",
+        json={"license_key": "TRACKIT-garbage.notasignature", "machine_fingerprint": "fp-1"},
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "invalid_signature"
+
+
+def test_release_device_by_id_frees_slot_and_lets_new_device_activate(
+    client, make_license, make_license_key, db_session
+):
+    key = make_license_key()
+    license_ = make_license(license_key=key, max_devices=1)
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-1"))
+
+    blocked = client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-2"))
+    assert blocked.status_code == 409
+
+    from app.models.machine import Machine
+
+    machine = db_session.query(Machine).filter_by(license_id=license_.id).one()
+
+    release = client.post(
+        f"/api/v1/activations/devices/{machine.id}/release", json={"license_key": key}
+    )
+    assert release.status_code == 200
+
+    retry = client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-2"))
+    assert retry.status_code == 200
+    assert retry.json()["data"]["license"]["current_devices"] == 1
+
+    db_session.expire_all()
+    assert [e.event_type.value for e in _events(db_session, license_.id)] == [
+        "ACTIVATED",
+        "DEACTIVATED",
+        "ACTIVATED",
+    ]
+
+
+def test_release_device_by_id_wrong_license_returns_404(
+    client, make_license, make_license_key, make_machine
+):
+    """A valid key for License A must not be able to release a device under License B."""
+    key_a = make_license_key()
+    make_license(license_key=key_a, max_devices=3)
+    other_machine = make_machine()  # belongs to a different license entirely
+
+    response = client.post(
+        f"/api/v1/activations/devices/{other_machine.id}/release", json={"license_key": key_a}
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "machine_not_found"
+
+
+def test_release_device_by_id_unknown_machine_returns_404(client, make_license, make_license_key):
+    key = make_license_key()
+    make_license(license_key=key)
+    response = client.post(
+        f"/api/v1/activations/devices/{uuid4()}/release", json={"license_key": key}
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "machine_not_found"
+
+
+def test_release_device_by_id_already_inactive_returns_404(
+    client, make_license, make_license_key, db_session
+):
+    key = make_license_key()
+    make_license(license_key=key, max_devices=3)
+    client.post("/api/v1/activations", json=_activation_payload(key, fingerprint="fp-1"))
+
+    from app.models.machine import Machine
+
+    machine = db_session.query(Machine).filter_by(machine_fingerprint="fp-1").one()
+
+    client.post(f"/api/v1/activations/devices/{machine.id}/release", json={"license_key": key})
+    response = client.post(f"/api/v1/activations/devices/{machine.id}/release", json={"license_key": key})
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "machine_not_found"
+
+
+# ---------------------------------------------------------------------
 # Read-only admin list/get + immutability
 # ---------------------------------------------------------------------
 

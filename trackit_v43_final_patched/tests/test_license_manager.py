@@ -20,7 +20,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from core.license_client.activation_client import ActivationResult, LicenseState
+from core.license_client.activation_client import ActivationResult, DeviceInfo, LicenseState
 from core.license_client.cache import SCHEMA_VERSION, CachedLicenseState
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError, NetworkError
 from core.license_client.machine_fingerprint import FingerprintResult
@@ -49,8 +49,12 @@ class FakeActivationClient:
     def __init__(self):
         self.activate_calls = []
         self.release_calls = []
+        self.list_devices_calls = []
+        self.release_device_calls = []
         self.activate_result = None
         self.activate_exception = None
+        self.list_devices_result = []
+        self.release_device_exception = None
 
     def activate(self, *, license_key, machine_fingerprint):
         self.activate_calls.append((license_key, machine_fingerprint))
@@ -60,6 +64,15 @@ class FakeActivationClient:
 
     def release(self, *, license_key, machine_fingerprint):
         self.release_calls.append((license_key, machine_fingerprint))
+
+    def list_devices(self, *, license_key, machine_fingerprint):
+        self.list_devices_calls.append((license_key, machine_fingerprint))
+        return self.list_devices_result
+
+    def release_device(self, *, license_key, machine_id):
+        self.release_device_calls.append((license_key, machine_id))
+        if self.release_device_exception is not None:
+            raise self.release_device_exception
 
 
 class FakeCache:
@@ -411,6 +424,69 @@ def test_release_on_no_local_license_is_a_noop():
     manager = _manager(license_=FakeLicense(is_valid=False), client=client)
     manager.release()
     assert client.release_calls == []
+
+
+# ---------------------------------------------------------------------
+# list_devices() / release_device() -- self-service device management
+# ---------------------------------------------------------------------
+
+
+def test_list_devices_calls_network_with_own_key_and_fingerprint():
+    client = FakeActivationClient()
+    client.list_devices_result = [
+        DeviceInfo("id-1", "OFFICE-PC", "10.0", "CPU", "43.0.0", "2026-01-01T00:00:00Z", True),
+        DeviceInfo("id-2", "LAPTOP", None, None, None, "2026-01-02T00:00:00Z", False),
+    ]
+    license_ = FakeLicense(raw_key="TRACKIT-real.key")
+    manager = _manager(license_=license_, client=client)
+
+    devices = manager.list_devices()
+
+    assert client.list_devices_calls == [("TRACKIT-real.key", "fp-abc123")]
+    assert len(devices) == 2
+    assert devices[0].is_current is True
+
+
+def test_list_devices_on_no_local_license_raises_activation_error():
+    manager = _manager(license_=FakeLicense(is_valid=False))
+    with pytest.raises(ActivationError) as exc_info:
+        manager.list_devices()
+    assert exc_info.value.code == "no_local_license"
+
+
+def test_release_device_current_clears_cache():
+    client = FakeActivationClient()
+    cache = FakeCache(_cached(datetime(2026, 1, 1, tzinfo=timezone.utc)))
+    license_ = FakeLicense(raw_key="TRACKIT-real.key")
+    manager = _manager(license_=license_, client=client, cache=cache)
+
+    manager.release_device("id-1", is_current=True)
+
+    assert client.release_device_calls == [("TRACKIT-real.key", "id-1")]
+    assert cache.load() is None
+
+
+def test_release_device_other_does_not_touch_cache():
+    client = FakeActivationClient()
+    cache = FakeCache(_cached(datetime(2026, 1, 1, tzinfo=timezone.utc)))
+    manager = _manager(client=client, cache=cache)
+
+    manager.release_device("id-2", is_current=False)
+
+    assert client.release_device_calls == [("TRACKIT-fake.key", "id-2")]
+    assert cache.load() is not None  # a different device was released -- our own state is untouched
+
+
+def test_release_device_propagates_errors_and_does_not_clear_cache():
+    client = FakeActivationClient()
+    client.release_device_exception = ActivationError("machine_not_found", "not found", 404)
+    cache = FakeCache(_cached(datetime(2026, 1, 1, tzinfo=timezone.utc)))
+    manager = _manager(client=client, cache=cache)
+
+    with pytest.raises(ActivationError):
+        manager.release_device("id-1", is_current=True)
+
+    assert cache.load() is not None  # release failed -- nothing locally changed
 
 
 # ---------------------------------------------------------------------

@@ -305,6 +305,59 @@ class ActivationService:
             machine, license_, actor=_DESKTOP_ACTOR, description="Device released by desktop app."
         )
 
+    def list_devices(self, license_key: str, machine_fingerprint: str) -> tuple[License, list[Machine]]:
+        """
+        Self-service device list: every active device on this license.
+        Returns the license too, purely so the endpoint can compute
+        `is_current` per device against `machine_fingerprint` without a
+        second lookup -- this method itself makes no `is_current`
+        decision (that's a response-shaping concern, not business logic).
+        """
+        try:
+            verify_license_key(license_key)
+        except InvalidLicenseSignatureError as exc:
+            raise ForbiddenError(str(exc), error_code="invalid_signature") from exc
+
+        license_ = self.licenses.get_by_key(license_key)
+        if license_ is None:
+            raise NotFoundError("License not found", error_code="license_not_found")
+
+        devices = self.machines.list_filtered(license_id=license_.id, active=True, limit=10_000)
+        return license_, list(devices)
+
+    def release_device(self, license_key: str, machine_id: UUID) -> None:
+        """
+        Self-service release of a specific device by backend `machine_id`,
+        authorized by license key -- unlike `release()` above, this can
+        target a device other than the caller's own, which is the entire
+        point of this method (releasing a device you're not sitting at
+        to free a slot for the one you are).
+
+        The `machine.license_id == license_.id` check is the one thing
+        that makes this safe: a valid key for License A must never be
+        able to release a device under License B, even if that device's
+        `machine_id` leaked from somewhere else. A mismatch is reported
+        identically to "no such device" (`NotFoundError`), not
+        `ForbiddenError` -- so this endpoint never confirms or denies
+        that some other license owns a given `machine_id`.
+        """
+        try:
+            verify_license_key(license_key)
+        except InvalidLicenseSignatureError as exc:
+            raise ForbiddenError(str(exc), error_code="invalid_signature") from exc
+
+        license_ = self.licenses.get_by_key(license_key)
+        if license_ is None:
+            raise NotFoundError("License not found", error_code="license_not_found")
+
+        machine = self.machines.get(machine_id)
+        if machine is None or machine.license_id != license_.id or not machine.active:
+            raise NotFoundError("No active device found for this id.", error_code="machine_not_found")
+
+        self._deactivate(
+            machine, license_, actor=_DESKTOP_ACTOR, description="Device released by desktop app (self-service)."
+        )
+
     def deactivate_machine(self, machine: Machine) -> None:
         """Admin-facing: deactivate one specific device, freeing its slot."""
         if not machine.active:

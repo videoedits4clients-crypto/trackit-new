@@ -56,6 +56,20 @@ class ActivationResult:
 
 
 @dataclass
+class DeviceInfo:
+    """One active device on a license -- from `GET /activations/devices`. No raw fingerprint
+    is ever included (matches the backend's own "don't return identifying secrets" convention)."""
+
+    machine_id: str
+    computer_name: str | None
+    windows_version: str | None
+    cpu_name: str | None
+    app_version: str | None
+    last_seen: str  # ISO-8601 string as received; parsing is the caller's concern
+    is_current: bool
+
+
+@dataclass
 class VersionInfo:
     """A `GET /versions/latest` response -- the running app version is compared against this by `UpdateChecker`."""
 
@@ -126,6 +140,42 @@ class ActivationClient:
             "/api/v1/activations/release",
             {"license_key": license_key, "machine_fingerprint": machine_fingerprint},
         )
+
+    def list_devices(self, *, license_key: str, machine_fingerprint: str) -> list[DeviceInfo]:
+        """
+        `POST /activations/devices` -- every active device on this license.
+        `machine_fingerprint` is this caller's own, used only so the backend
+        can mark which returned device is `is_current`; it does not filter
+        the list. Raises `NetworkError`/`ActivationError` exactly like
+        `activate()`.
+        """
+        data = self._post(
+            "/api/v1/activations/devices",
+            {"license_key": license_key, "machine_fingerprint": machine_fingerprint},
+        )
+        return [
+            DeviceInfo(
+                machine_id=d["machine_id"],
+                computer_name=d["computer_name"],
+                windows_version=d["windows_version"],
+                cpu_name=d["cpu_name"],
+                app_version=d["app_version"],
+                last_seen=d["last_seen"],
+                is_current=d["is_current"],
+            )
+            for d in data["devices"]
+        ]
+
+    def release_device(self, *, license_key: str, machine_id: str) -> None:
+        """
+        `POST /activations/devices/{machine_id}/release` -- releases a
+        specific device other than (or including) the caller's own,
+        identified by the opaque `machine_id` from `list_devices()`.
+        Raises `NetworkError` (transient) or `ActivationError` (e.g.
+        `machine_not_found` if it's already released, or belongs to a
+        different license) exactly like `release()`.
+        """
+        self._post(f"/api/v1/activations/devices/{machine_id}/release", {"license_key": license_key})
 
     def check_latest_version(self) -> VersionInfo | None:
         """Returns `None` if the backend has no version currently marked latest (a 404)."""

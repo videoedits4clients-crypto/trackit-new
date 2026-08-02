@@ -33,6 +33,47 @@ class ReleaseRequest(BaseModel):
     machine_fingerprint: str = Field(..., max_length=255)
 
 
+class DeviceListRequest(BaseModel):
+    """
+    Self-service device list -- `machine_fingerprint` is the caller's OWN
+    fingerprint, used only to mark which returned device is `is_current`,
+    not to filter the list.
+    """
+
+    license_key: str = Field(..., max_length=512)
+    machine_fingerprint: str = Field(..., max_length=255)
+
+
+class DeviceInfo(BaseModel):
+    """
+    One active device on a license, for self-service display. Deliberately
+    excludes `machine_fingerprint` -- the desktop app never needs another
+    device's raw fingerprint, only enough to let a human recognize which
+    machine is which (same "don't expose identifying secrets" convention
+    as `Machine.__repr__`/`_event_metadata`). Always constructed explicitly
+    (never via `model_validate` on a `Machine` row directly) since
+    `is_current` isn't one of that model's own fields.
+    """
+
+    machine_id: UUID
+    computer_name: str | None
+    windows_version: str | None
+    cpu_name: str | None
+    app_version: str | None
+    last_seen: datetime
+    is_current: bool
+
+
+class DeviceListResult(BaseModel):
+    devices: list[DeviceInfo]
+
+
+class DeviceReleaseRequest(BaseModel):
+    """Self-service release of a specific device by its backend `machine_id`, authorized by license key."""
+
+    license_key: str = Field(..., max_length=512)
+
+
 class LicenseSummary(BaseModel):
     """Just enough license state for the desktop app to cache locally after activating."""
 

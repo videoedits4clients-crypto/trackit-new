@@ -17,6 +17,16 @@ per-route (not for the whole router, via `app.api.v1.router`) precisely
 because the two `POST` routes above must stay reachable without it --
 those are the desktop's own calls, gated by Ed25519 signature verification
 instead (`ActivationService.activate()`), not the admin API key.
+
+Self-service device management: `POST /devices` and `POST
+/devices/{machine_id}/release` are desktop-facing too, same as
+`activate`/`release` above -- gated by the license key's Ed25519
+signature, not the admin key. These exist so a device that hits
+`device_limit_reached` can list its license's other active devices and
+release one itself, without needing an admin. `machine_id` here is
+opaque to the desktop (only ever obtained from this list endpoint's own
+response); it targets a device other than the caller's own, which
+`POST /release` above cannot do (that one only knows its own fingerprint).
 """
 from uuid import UUID
 
@@ -27,7 +37,16 @@ from app.core.exceptions import NotFoundError
 from app.core.security import require_admin_auth
 from app.repositories.activation_repository import ActivationRepository
 from app.schemas.activation import ActivationResponse
-from app.schemas.activation_flow import ActivationRequest, ActivationResult, LicenseSummary, ReleaseRequest
+from app.schemas.activation_flow import (
+    ActivationRequest,
+    ActivationResult,
+    DeviceInfo,
+    DeviceListRequest,
+    DeviceListResult,
+    DeviceReleaseRequest,
+    LicenseSummary,
+    ReleaseRequest,
+)
 from app.schemas.common import Page, SuccessResponse
 from app.services.activation_service import ActivationService
 
@@ -86,6 +105,57 @@ def release(
     payload: ReleaseRequest, service: ActivationService = Depends(get_activation_service)
 ) -> SuccessResponse[None]:
     service.release(payload.license_key, payload.machine_fingerprint)
+    return SuccessResponse(data=None)
+
+
+@router.post(
+    "/devices",
+    response_model=SuccessResponse[DeviceListResult],
+    summary="List this license's active devices (self-service)",
+    description="Desktop-facing self-service: every active device on this license, so a "
+    "device that hit the device limit can pick one to release without an admin. "
+    "`machine_fingerprint` identifies the caller only to mark `is_current` -- it does not "
+    "filter the list. Raw fingerprints are never returned.",
+    responses={404: {"description": "License not found"}},
+)
+def list_devices(
+    payload: DeviceListRequest, service: ActivationService = Depends(get_activation_service)
+) -> SuccessResponse[DeviceListResult]:
+    _license, devices = service.list_devices(payload.license_key, payload.machine_fingerprint)
+    return SuccessResponse(
+        data=DeviceListResult(
+            devices=[
+                DeviceInfo(
+                    machine_id=m.id,
+                    computer_name=m.computer_name,
+                    windows_version=m.windows_version,
+                    cpu_name=m.cpu_name,
+                    app_version=m.app_version,
+                    last_seen=m.last_seen,
+                    is_current=m.machine_fingerprint == payload.machine_fingerprint,
+                )
+                for m in devices
+            ]
+        )
+    )
+
+
+@router.post(
+    "/devices/{machine_id}/release",
+    response_model=SuccessResponse[None],
+    summary="Release a specific device (self-service)",
+    description="Desktop-facing self-service: releases a device other than the caller's own "
+    "(identified by backend `machine_id`, from the /devices list above), authorized by "
+    "license key. A `machine_id` belonging to a different license is reported identically "
+    "to 'not found.'",
+    responses={404: {"description": "License not found, or no active device with this id on this license"}},
+)
+def release_device(
+    machine_id: UUID,
+    payload: DeviceReleaseRequest,
+    service: ActivationService = Depends(get_activation_service),
+) -> SuccessResponse[None]:
+    service.release_device(payload.license_key, machine_id)
     return SuccessResponse(data=None)
 
 

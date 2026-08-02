@@ -15,9 +15,16 @@ import tkinter as tk
 
 from core.shared.dialog import open_modal
 from core.shared.helpers import mk_btn
+from modules.settings import strings
 
 
-def _show_message_dialog(root, t, *, title: str, heading: str, body: str, accent_color: str) -> None:
+def _show_message_dialog(
+    root, t, *, title: str, heading: str, body: str, accent_color: str, extra_button=None
+) -> None:
+    """`extra_button`, if given, is `(label, command)` -- packed to the left
+    of OK. Used by the Device Limit dialog's "Manage Devices" action;
+    every other caller leaves this at its default (message-only, per the
+    module docstring above)."""
     BG = t["BG"]
     TEXT = t["TEXT"]
 
@@ -32,12 +39,39 @@ def _show_message_dialog(root, t, *, title: str, heading: str, body: str, accent
     btn_row = tk.Frame(win, bg=BG)
     btn_row.pack(side="bottom", fill="x", padx=18, pady=16)
     mk_btn(btn_row, "OK", win.destroy, accent=True).pack(side="right")
+    if extra_button is not None:
+        label, command = extra_button
+
+        def _run_extra():
+            # Close this dialog first -- Manage Devices opens its own
+            # modal, and stacking two Toplevels for one decision is worse
+            # than just replacing this one.
+            win.destroy()
+            command()
+
+        mk_btn(btn_row, label, _run_extra, small=True).pack(side="right", padx=(0, 8))
     win.bind("<Return>", lambda e: win.destroy())
 
 
-def show_device_limit_dialog(root, t, message: str) -> None:
-    """409 device_limit_reached -- distinct from a generic error because the
-    user has a real, specific next step: free up a slot."""
+def show_device_limit_dialog(root, t, message: str, *, license_manager=None, on_slot_freed=None) -> None:
+    """
+    409 device_limit_reached -- distinct from a generic error because the
+    user has a real, specific next step: free up a slot. When
+    `license_manager` is supplied (it always is from `SettingsUI`; kept
+    optional only so this function stays independently callable/testable
+    without one), also offers a "Manage Devices" button that opens the
+    self-service device list right here -- `on_slot_freed` is forwarded
+    to `show_manage_devices_dialog()` to auto-retry the pending activation
+    once a device other than this one is released.
+    """
+    extra_button = None
+    if license_manager is not None:
+        def _open_manage_devices():
+            from modules.settings.device_dialogs import show_manage_devices_dialog
+            show_manage_devices_dialog(root, t, license_manager, on_slot_freed=on_slot_freed)
+
+        extra_button = (strings.DEVICE_LIMIT_MANAGE_BUTTON, _open_manage_devices)
+
     _show_message_dialog(
         root, t,
         title="Device Limit Reached",
@@ -45,11 +79,12 @@ def show_device_limit_dialog(root, t, message: str) -> None:
         body=(
             f"{message}\n\n"
             "This license is already active on its maximum number of devices.\n\n"
-            "To use it here, release it from one of your other devices first "
+            "Release a device below, or from one of your other devices "
             "(Settings → License → Release This Device on that machine), "
             "or contact support if you believe this is an error."
         ),
         accent_color=t.get("AMBER", "#e0b23c"),
+        extra_button=extra_button,
     )
 
 

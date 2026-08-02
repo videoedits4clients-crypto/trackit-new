@@ -1017,6 +1017,7 @@ class SettingsUI:
         from modules.settings.license_dialogs import (
             show_activation_error_dialog, show_device_limit_dialog, show_expired_license_dialog,
         )
+        from modules.settings.device_dialogs import show_manage_devices_dialog
 
         tk.Label(f, text="LICENSE", bg=BG, fg=MUTED,
                  font=("Courier", 8)).pack(anchor="w", padx=24, pady=(8, 6))
@@ -1114,6 +1115,7 @@ class SettingsUI:
             _activate_btn.config(state=state)
             _remove_btn.config(state=state)
             _release_btn.config(state=state)
+            _manage_devices_btn.config(state=state)
 
         def _animate_busy(prefix):
             if not _busy["active"]:
@@ -1141,7 +1143,11 @@ class SettingsUI:
             if isinstance(exc, ActivationError):
                 code = exc.code
                 if code == "device_limit_reached":
-                    show_device_limit_dialog(self._app.root, t, exc.message)
+                    show_device_limit_dialog(
+                        self._app.root, t, exc.message,
+                        license_manager=self._license_manager,
+                        on_slot_freed=_activate,
+                    )
                     _show_msg("Device limit reached.", ok=False)
                 elif code == "license_expired":
                     show_expired_license_dialog(self._app.root, t, exc.message)
@@ -1282,6 +1288,12 @@ class SettingsUI:
                 _show_msg("This device's slot has been released.", ok=True)
                 self._refresh_banner()  # cache was cleared -- banner reflects that immediately
 
+        def _manage_devices():
+            if not _lic.is_valid:
+                _show_msg("No active license on this device.", ok=False)
+                return
+            show_manage_devices_dialog(self._app.root, t, self._license_manager)
+
         btn_row = tk.Frame(lic_inner, bg=BG2)
         btn_row.pack(anchor="w", pady=(10, 0))
         _activate_btn = mk_btn(btn_row, "Activate License", _activate, accent=True, small=True)
@@ -1289,7 +1301,9 @@ class SettingsUI:
         _remove_btn = mk_btn(btn_row, "Remove License", _remove, danger=True, small=True)
         _remove_btn.pack(side="left", padx=(0, 6))
         _release_btn = mk_btn(btn_row, "Release This Device", _release_device, small=True)
-        _release_btn.pack(side="left")
+        _release_btn.pack(side="left", padx=(0, 6))
+        _manage_devices_btn = mk_btn(btn_row, "Manage Devices", _manage_devices, small=True)
+        _manage_devices_btn.pack(side="left")
 
         # ── Data folder ────────────────────────────────────────────────
         c4 = tk.Frame(f, bg=BG2, highlightbackground=BORDER, highlightthickness=1)

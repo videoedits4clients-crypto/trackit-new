@@ -49,7 +49,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from core.license_client.activation_client import ActivationClient
+from core.license_client.activation_client import ActivationClient, DeviceInfo
 from core.license_client.cache import SCHEMA_VERSION, CachedLicenseState, LicenseCache
 from core.license_client.clock_witness import is_clock_plausible
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError, NetworkError
@@ -278,6 +278,47 @@ class LicenseManager:
         with self._lock:
             self._activation_client.release(license_key=self._license.raw_key, machine_fingerprint=fingerprint.value)
             self._cache.clear()
+
+    # ------------------------------------------------------------------
+    # Self-service device management
+    # ------------------------------------------------------------------
+
+    def list_devices(self) -> list[DeviceInfo]:
+        """
+        Every active device on this license, for the "Manage Devices"
+        dialog. Requires a locally-valid key -- but note that's already
+        true the moment a Device Limit rejection is shown (`core.
+        licensing.License.activate()` persists the key from its local
+        signature check alone, before the network call that might then
+        reject it), so this is reachable right from that dialog, not just
+        the general Settings screen. Read-only against the network; never
+        touches the local cache, so no lock is needed here (contrast with
+        `release_device()` below).
+        """
+        if not self._license.is_valid:
+            raise ActivationError("no_local_license", "No license is currently activated on this device.")
+        fingerprint = self._fingerprint.get()
+        return self._activation_client.list_devices(
+            license_key=self._license.raw_key, machine_fingerprint=fingerprint.value
+        )
+
+    def release_device(self, machine_id: str, *, is_current: bool) -> None:
+        """
+        Release a specific device by its backend `machine_id` (from
+        `list_devices()`). `is_current` is supplied by the caller from
+        that same `DeviceInfo.is_current` flag -- this method has no other
+        way to tell "released myself" from "released another device"
+        without an extra round trip, and the two need different local
+        follow-up: releasing THIS device clears the local cache exactly
+        like `release()` above; releasing another device changes nothing
+        locally (the next scheduled `revalidate()` picks up the freed
+        slot naturally, same as it would after any other server-side
+        device-count change).
+        """
+        with self._lock:
+            self._activation_client.release_device(license_key=self._license.raw_key, machine_id=machine_id)
+            if is_current:
+                self._cache.clear()
 
     def get_banner_state(self) -> LicenseBannerState:
         """

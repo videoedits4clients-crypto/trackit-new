@@ -1,10 +1,10 @@
 """
-core/shared/color.py — pure color-math helper, no Tkinter dependency.
+core/shared/color.py — pure color-math helpers, no Tkinter dependency.
 
-One function, used by core.shared.surface (simulated shadows) and
-core.shared.motion (color-transition animations) to blend between two hex
-colors. Kept in its own module, independent of both, so neither has to
-import the other just to share this.
+Used by core.shared.surface (simulated shadows), core.shared.motion
+(color-transition animations), and core.shared.helpers' mk_btn() (hover
+states) to blend between hex colors. Kept independent of all three, so
+none of them has to import another just to share this.
 """
 
 
@@ -23,6 +23,21 @@ def blend(hex_a: str, hex_b: str, t: float) -> str:
     b = _parse(hex_b)
     mixed = tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
     return "#{:02X}{:02X}{:02X}".format(*mixed)
+
+
+def hover_shade(base_hex: str, amount: float = 0.15) -> str:
+    """
+    A slightly darker or lighter variant of base_hex, for a hover/pressed
+    state — darker if base_hex is a light color, lighter if it's dark, so
+    this always reads as "a bit more of this color" regardless of which
+    theme it's used in. This is the same darker-on-light/lighter-on-dark
+    rule core.shared.surface uses for shadows, generalized into one
+    function so every place in this design system that needs "a bit
+    more/less of this color" computes it the same way instead of each
+    reinventing its own version.
+    """
+    tint = "#000000" if luminance(base_hex) >= 128 else "#FFFFFF"
+    return blend(base_hex, tint, amount)
 
 
 def luminance(hex_color: str) -> float:

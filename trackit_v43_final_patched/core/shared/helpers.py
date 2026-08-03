@@ -125,20 +125,105 @@ def write_clock_witness(iso_timestamp: str) -> None:
 
 def mk_btn(parent: tk.Widget, text: str, cmd, *,
            accent: bool = False, danger: bool = False,
-           small: bool = False) -> tk.Button:
-    """Create a styled TrackIt button."""
+           small: bool = False,
+           variant: str | None = None, icon: str | None = None) -> tk.Button:
+    """
+    Create a styled TrackIt button.
+
+    Two call shapes:
+
+    1. The original one — `accent=`/`danger=`/`small=` only, no
+       `variant`/`icon`. Renders byte-for-byte identically to before
+       this function was extended (M2): same Courier font, same literal
+       padding, same hardcoded hover colors. This is deliberate — every
+       one of this function's ~64 existing call sites uses this shape,
+       and migrating the *rendered font* to the design system's type
+       scale is a separate, dedicated milestone (typography rollout),
+       not a side effect of adding new capabilities here.
+
+    2. The new one — pass `variant` and/or `icon` to opt into the
+       design-system's token-driven spacing, animated hover
+       (core.shared.motion.animate_color), and icon support:
+
+         mk_btn(parent, "Save", save, variant="primary")
+         mk_btn(parent, "", remove_row, icon="close", variant="danger")
+
+       variant: "primary" (accent-filled, the one primary action on a
+       screen) | "secondary" (default, neutral fill) | "danger"
+       (destructive actions) | "ghost" (blends into whatever it's placed
+       on — for the lowest-emphasis action in a group, e.g. a Cancel
+       button beside a primary Save).
+
+       icon, if given, renders an icon-only button (see
+       core.shared.icons) — `text` is ignored when `icon` is set. A
+       combined icon+label button isn't supported yet: Tkinter can't mix
+       two fonts in one Button's text, so that would mean rendering the
+       icon glyph to a bitmap first — add that if/when a real screen
+       needs it, not speculatively now.
+
+       `accent=True`/`danger=True` also work as shorthand aliases for
+       `variant="primary"`/`variant="danger"` in this new shape.
+    """
     from core.shared.theme import T
+
     t = T()
-    fg    = t["BG"] if accent else t["TEXT"]
-    bg    = t["ACCENT"] if accent else (t["RED"] if danger else t["BG3"])
-    hover = "#a8cc25" if accent else ("#cc3355" if danger else t["BORDER"])
-    sz    = 9 if small else 10
-    return tk.Button(
-        parent, text=text, command=cmd,
-        bg=bg, fg=fg, relief="flat", bd=0,
-        font=("Courier", sz, "bold"),
-        padx=10 if small else 14, pady=5 if small else 8,
-        cursor="hand2", activebackground=hover, activeforeground=fg)
+
+    if variant is None and icon is None:
+        fg    = t["BG"] if accent else t["TEXT"]
+        bg    = t["ACCENT"] if accent else (t["RED"] if danger else t["BG3"])
+        hover = "#a8cc25" if accent else ("#cc3355" if danger else t["BORDER"])
+        sz    = 9 if small else 10
+        return tk.Button(
+            parent, text=text, command=cmd,
+            bg=bg, fg=fg, relief="flat", bd=0,
+            font=("Courier", sz, "bold"),
+            padx=10 if small else 14, pady=5 if small else 8,
+            cursor="hand2", activebackground=hover, activeforeground=fg)
+
+    return _mk_btn_v2(parent, text, cmd, variant=variant, icon=icon, small=small,
+                       accent=accent, danger=danger)
+
+
+def _mk_btn_v2(parent, text, cmd, *, variant, icon, small, accent, danger) -> tk.Button:
+    from core.shared.color import hover_shade
+    from core.shared.icons import glyph, icon_font
+    from core.shared.motion import animate_color
+    from core.shared.surface import backdrop_of
+    from core.shared.theme import FONT, SPACE, T
+
+    t = T()
+    variant = variant or ("primary" if accent else "danger" if danger else "secondary")
+
+    variant_colors = {
+        "primary":   (t["ACCENT"], t["BG"]),
+        "secondary": (t["BG3"], t["TEXT"]),
+        "danger":    (t["RED"], t["TEXT"]),
+    }
+    if variant == "ghost":
+        bg, fg = backdrop_of(parent), t["MUTED"]
+    else:
+        bg, fg = variant_colors.get(variant, variant_colors["secondary"])
+    hover_bg = hover_shade(bg)
+
+    if icon:
+        family = icon_font(parent)
+        label_text = glyph(icon) or "?"
+        font = (family or "Segoe UI", 14)
+        padx = SPACE("xs")
+    else:
+        label_text = text
+        font = FONT("button_sm" if small else "button")
+        padx = SPACE("sm") if small else SPACE("md")
+
+    btn = tk.Button(
+        parent, text=label_text, command=cmd,
+        bg=bg, fg=fg, relief="flat", bd=0, font=font,
+        padx=padx, pady=SPACE("xs") if small else SPACE("sm"),
+        cursor="hand2", activebackground=hover_bg, activeforeground=fg)
+
+    btn.bind("<Enter>", lambda e: animate_color(btn, "bg", bg, hover_bg, duration_ms=120))
+    btn.bind("<Leave>", lambda e: animate_color(btn, "bg", hover_bg, bg, duration_ms=120))
+    return btn
 
 
 def make_scroller(canvas: tk.Canvas):

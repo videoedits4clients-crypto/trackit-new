@@ -22,13 +22,16 @@ a child is added to `.body`.
 
 No real alpha channel exists in a Tkinter Canvas, so "elevation" (shadow)
 is simulated: one or two rounded rects are drawn behind the main one,
-each blended (core.shared.color.blend) toward a tint at increasing
-opacity. That tint is chosen from the backdrop's own luminance, not
-fixed to black — blending "darker" against this app's dark theme (whose
-background is already near-black) would be invisible, so a dark backdrop
-gets a light halo instead, while a light backdrop gets a traditional
-dark shadow. Confirmed visually via a throwaway smoke-test script during
-this primitive's own manual verification, not guessed.
+via core.shared.color.hover_shade(), at increasing opacity. That
+function already picks a lighter or darker tint from the backdrop's own
+luminance rather than a fixed black — blending "darker" against this
+app's dark theme (whose background is already near-black) would be
+invisible, so a dark backdrop gets a light halo instead, while a light
+backdrop gets a traditional dark shadow. Confirmed visually via a
+throwaway smoke-test script during this primitive's own manual
+verification, not guessed. core.shared.helpers' mk_btn() reuses the
+same function for its hover state, for the same "darker or lighter,
+whichever reads as more" reason — one shared rule, not two.
 
 This module is a pure UI primitive: no import of licensing, business
 logic, or any application module. It only depends on core.shared.color
@@ -36,12 +39,8 @@ and core.shared.theme's RADIUS/ELEVATION tokens.
 """
 import tkinter as tk
 
-from core.shared.color import blend, luminance
+from core.shared.color import hover_shade
 from core.shared.theme import ELEVATION, RADIUS
-
-_DARK_TINT = "#000000"
-_LIGHT_TINT = "#FFFFFF"
-_DARK_BACKDROP_THRESHOLD = 128  # luminance below this is treated as a "dark" surface
 
 
 def rounded_frame(parent, *, bg: str, radius="md", elevation="flat") -> tk.Canvas:
@@ -56,7 +55,7 @@ def rounded_frame(parent, *, bg: str, radius="md", elevation="flat") -> tk.Canva
     """
     r = _radius_value(radius)
     elev = _elevation_value(elevation)
-    backdrop = _backdrop_of(parent)
+    backdrop = backdrop_of(parent)
 
     canvas = tk.Canvas(parent, bg=backdrop, highlightthickness=0)
     body = tk.Frame(canvas, bg=bg)
@@ -76,14 +75,13 @@ def rounded_frame(parent, *, bg: str, radius="md", elevation="flat") -> tk.Canva
         if blur:
             ox, oy = elev["offset"]
             opacity = elev["opacity"]
-            tint = _DARK_TINT if luminance(backdrop) >= _DARK_BACKDROP_THRESHOLD else _LIGHT_TINT
             # Two layers: a tighter, more saturated one close to the card
             # and a wider, fainter one further out — draw far-to-near so
             # the near layer's edge shows through where the far one
             # doesn't reach, giving a soft-edged look without real blur
             # support.
             for i, fraction in ((2, 0.5), (1, 1.0)):
-                shade = blend(backdrop, tint, opacity * fraction)
+                shade = hover_shade(backdrop, opacity * fraction)
                 _rounded_rect(
                     canvas, ox * i, oy * i, ox * i + width, oy * i + height,
                     r, fill=shade, outline=shade, tags="shape",
@@ -110,13 +108,17 @@ def _elevation_value(elevation) -> dict:
     return elevation
 
 
-def _backdrop_of(widget) -> str:
+def backdrop_of(widget) -> str:
     """
-    Best-effort read of the color this surface will sit on top of, so the
-    canvas's own background (the part outside the rounded corners) and
-    the shadow blend both match seamlessly. Falls back to a safe default
-    if the parent's configured background isn't a plain "#RRGGBB" value
-    (e.g. an unset Tk theme name) — this must never raise.
+    Best-effort read of the color a widget will sit on top of (its
+    parent's own configured background) — used here so the canvas's own
+    background (the part outside the rounded corners) and the shadow
+    blend both match seamlessly, and reused by other core.shared
+    components (badge, empty_state, spinner, mk_btn's "ghost" button
+    variant) that need the same "blend into whatever I'm placed on"
+    behavior. Falls back to a safe default if the parent's configured
+    background isn't a plain "#RRGGBB" value (e.g. an unset Tk theme
+    name) — this must never raise.
     """
     try:
         value = str(widget.cget("bg"))

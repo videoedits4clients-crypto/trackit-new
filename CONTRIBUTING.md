@@ -7,9 +7,11 @@ followed since its first commit and is binding for all future work,
 by any contributor, human or AI.
 
 See also: [`docs/LICENSING_ARCHITECTURE.md`](docs/LICENSING_ARCHITECTURE.md)
-for the system's architecture, and
+for the system's architecture,
 [`docs/PRODUCTION_READINESS_REPORT.md`](docs/PRODUCTION_READINESS_REPORT.md)
-for current known limitations.
+for current known limitations, and
+[`docs/ENGINEERING_REPORT_TEMPLATE.md`](docs/ENGINEERING_REPORT_TEMPLATE.md)
+for the report every milestone-level Pull Request includes.
 
 ---
 

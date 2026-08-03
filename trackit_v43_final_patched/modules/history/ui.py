@@ -141,11 +141,6 @@ class HistoryUI:
         self._hist_menu["menu"].config(bg=BG3, fg=TEXT, font=("Courier", 9))
         self._hist_menu.pack(side="left", padx=4)
 
-        # inline performance readout (right-aligned in filter row)
-        self._perf_label = tk.Label(fr, text="", bg=BG, fg=MUTED,
-                                    font=("Courier", 7))
-        self._perf_label.pack(side="right")
-
         # ── chart mode radio ──────────────────────────────────────────────
         cc = tk.Frame(f, bg=BG)
         cc.pack(fill="x", padx=24, pady=(0, 6))
@@ -421,10 +416,6 @@ class HistoryUI:
         _log(f"[History] {perf_msg}  "
              f"({total_sessions} sessions, "
              f"page {self._current_page+1}/{self._total_pages})")
-        try:
-            self._perf_label.config(text=perf_msg)
-        except Exception:
-            pass
 
         self._dirty = False
 

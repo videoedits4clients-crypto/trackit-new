@@ -26,6 +26,7 @@ from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
 from core.shared.logging import log as _log
 from core.shared.message_dialog import alert, confirm
+from core.shared.theme import FONT
 from core import config as _config
 from core.licensing import license as _license
 
@@ -82,7 +83,7 @@ class HistoryUI:
         top = tk.Frame(f, bg=BG)
         top.pack(fill="x", padx=24, pady=(18, 8))
         tk.Label(top, text="SESSION HISTORY", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         # "+ Add Session" on the LEFT so it is always visible on narrow windows.
         # Invoice / Export buttons on the right may wrap off on small windows
         # but those are secondary actions.
@@ -97,7 +98,7 @@ class HistoryUI:
             _inv_mb = tk.Menubutton(
                 top, text="📄 Invoice ▾",
                 bg=t["BG3"], fg=t["TEXT"], relief="flat",
-                font=("Courier", 9), padx=10, pady=6,
+                font=FONT("body"), padx=10, pady=6,
                 cursor="hand2",
                 highlightbackground=t["BORDER"], highlightthickness=1,
                 activebackground=t["BG3"], activeforeground=t["ACCENT"])
@@ -106,7 +107,7 @@ class HistoryUI:
                                 bg=t["BG3"], fg=t["TEXT"],
                                 activebackground=t["BG2"],
                                 activeforeground=t["ACCENT"],
-                                font=("Courier", 9), bd=0)
+                                font=FONT("body"), bd=0)
             _inv_menu.add_command(label="📄  Generate from History",
                                   command=self._generate_invoice)
             _inv_menu.add_command(label="📄  Manual Invoice",
@@ -118,28 +119,28 @@ class HistoryUI:
         fr.pack(fill="x", padx=24, pady=(0, 8))
         # Client filter first — narrows down the project list
         tk.Label(fr, text="Client:", bg=BG, fg=MUTED,
-                 font=("Courier", 9)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         self._client_filter = tk.StringVar(value="All")
         self._client_menu   = tk.OptionMenu(fr, self._client_filter, "All",
                                             command=lambda _: self._on_client_filter_changed())
         self._client_menu.config(bg=BG3, fg=TEXT, relief="flat",
-                                 font=("Courier", 9),
+                                 font=FONT("body"),
                                  highlightbackground=BORDER,
                                  activebackground=BORDER)
-        self._client_menu["menu"].config(bg=BG3, fg=TEXT, font=("Courier", 9))
+        self._client_menu["menu"].config(bg=BG3, fg=TEXT, font=FONT("body"))
         self._client_menu.pack(side="left", padx=8)
 
         # Project filter second — scoped to selected client
         tk.Label(fr, text="Project:", bg=BG, fg=MUTED,
-                 font=("Courier", 9)).pack(side="left", padx=(12, 0))
+                 font=FONT("caption")).pack(side="left", padx=(12, 0))
         self._hist_filter = tk.StringVar(value="All")
         self._hist_menu = tk.OptionMenu(fr, self._hist_filter, "All",
                                         command=lambda _: self._on_filter_changed())
         self._hist_menu.config(bg=BG3, fg=TEXT, relief="flat",
-                               font=("Courier", 9),
+                               font=FONT("body"),
                                highlightbackground=BORDER,
                                activebackground=BORDER)
-        self._hist_menu["menu"].config(bg=BG3, fg=TEXT, font=("Courier", 9))
+        self._hist_menu["menu"].config(bg=BG3, fg=TEXT, font=FONT("body"))
         self._hist_menu.pack(side="left", padx=4)
 
         # ── chart mode radio ──────────────────────────────────────────────
@@ -149,7 +150,7 @@ class HistoryUI:
         for label, val in (("7 days", "week"), ("30 days", "month")):
             tk.Radiobutton(cc, text=label, variable=self._chart_mode, value=val,
                            bg=BG, fg=MUTED, selectcolor=BG, activebackground=BG,
-                           activeforeground=ACCENT, font=("Courier", 8),
+                           activeforeground=ACCENT, font=FONT("body"),
                            cursor="hand2",
                            command=self._refresh).pack(side="left", padx=(0, 12))
 
@@ -370,12 +371,12 @@ class HistoryUI:
         sr = tk.Frame(self._hist_summary, bg=t["BG2"])
         sr.pack(fill="x", padx=16, pady=10)
         tk.Label(sr, text=fmt_duration(total_secs), bg=t["BG2"], fg=t["ACCENT"],
-                 font=("Courier", 20, "bold")).pack(side="left")
+                 font=FONT("mono_lg")).pack(side="left")
         meta = f"  {total_sessions} sessions · {total_days} days"
         if earn_str:
             meta += f"  ·  {earn_str}"
         tk.Label(sr, text=meta, bg=t["BG2"], fg=t["MUTED"],
-                 font=("Courier", 9)).pack(side="left", anchor="s", pady=(0, 4))
+                 font=FONT("body")).pack(side="left", anchor="s", pady=(0, 4))
 
         # Chart uses the same filtered sessions (single cached call, no 2nd load)
         self._chart_canvas.after(10, lambda s=sessions: self._draw_chart(s))
@@ -433,7 +434,7 @@ class HistoryUI:
         if not page_sessions:
             tk.Label(self._hist_frame, text="No sessions yet.",
                      bg=t["BG"], fg=t["MUTED"],
-                     font=("Courier", 10)).pack(pady=20)
+                     font=FONT("body")).pack(pady=20)
             return
 
         prev_date = None
@@ -441,7 +442,7 @@ class HistoryUI:
             date = s["date"]
             if date != prev_date:
                 tk.Label(self._hist_frame, text=date, bg=t["BG"], fg=t["MUTED"],
-                         font=("Courier", 8)).pack(anchor="w", pady=(8, 2))
+                         font=FONT("mono")).pack(anchor="w", pady=(8, 2))
                 prev_date = date
 
             row = tk.Frame(self._hist_frame, bg=t["BG2"],
@@ -455,20 +456,20 @@ class HistoryUI:
             nr = tk.Frame(left, bg=t["BG2"])
             nr.pack(anchor="w")
             tk.Label(nr, text=s["project"], bg=t["BG2"], fg=t["TEXT"],
-                     font=("Courier", 10, "bold")).pack(side="left")
+                     font=FONT("body_bold")).pack(side="left")
             if s.get("auto"):
                 tk.Label(nr, text="  AUTO", bg=t["BG2"], fg=t["MUTED"],
-                         font=("Courier", 7)).pack(side="left")
+                         font=FONT("micro")).pack(side="left")
             _sclient = (proj_client or {}).get(s["project"], "")
             if _sclient:
                 tk.Label(nr, text=f"  ·  {_sclient}", bg=t["BG2"], fg=t["ACCENT"],
-                         font=("Courier", 7)).pack(side="left")
+                         font=FONT("micro")).pack(side="left")
             if s.get("note"):
                 tk.Label(left, text=s["note"], bg=t["BG2"], fg=t["MUTED"],
-                         font=("Courier", 8)).pack(anchor="w")
+                         font=FONT("caption")).pack(anchor="w")
             ts = s.get("timestamp", "")[:16].replace("T", "  ")
             tk.Label(left, text=ts, bg=t["BG2"], fg=t["MUTED"],
-                     font=("Courier", 8)).pack(anchor="w")
+                     font=FONT("mono")).pack(anchor="w")
 
             # O(1) dict lookup instead of O(p) inner loop
             earn_s = fmt_earnings(s["duration"], project_rates.get(s["project"], 0))
@@ -477,10 +478,10 @@ class HistoryUI:
             right_col.pack(side="right", anchor="n")
             tk.Label(right_col, text=fmt_duration(s["duration"]),
                      bg=t["BG2"], fg=t["ACCENT"],
-                     font=("Courier", 11, "bold")).pack(anchor="e")
+                     font=FONT("mono_data")).pack(anchor="e")
             if earn_s:
                 tk.Label(right_col, text=earn_s, bg=t["BG2"], fg=t["AMBER"],
-                         font=("Courier", 9)).pack(anchor="e")
+                         font=FONT("mono_data")).pack(anchor="e")
             btn_row = tk.Frame(right_col, bg=t["BG2"])
             btn_row.pack(anchor="e", pady=(4, 0))
             mk_btn(btn_row, "Edit",
@@ -507,7 +508,7 @@ class HistoryUI:
             self._pagination_frame,
             text=(f"  Page {self._current_page + 1} of {self._total_pages}"
                   f"  ({total_sessions} total sessions)  "),
-            bg=BG, fg=MUTED, font=("Courier", 8),
+            bg=BG, fg=MUTED, font=FONT("body"),
         ).pack(side="left")
         mk_btn(self._pagination_frame, "Next →",
                self._next_page, small=True).pack(side="left")
@@ -554,10 +555,10 @@ class HistoryUI:
         gap   = chart_w / n
         max_h = max_val / 3600
         c.create_text(pad_l - 4, pad_t, text=f"{max_h:.1f}h",
-                      anchor="ne", fill=t["MUTED"], font=("Courier", 7))
+                      anchor="ne", fill=t["MUTED"], font=FONT("mono_data"))
         c.create_text(pad_l - 4, pad_t + chart_h // 2,
                       text=f"{max_h/2:.1f}h", anchor="ne",
-                      fill=t["MUTED"], font=("Courier", 7))
+                      fill=t["MUTED"], font=FONT("mono_data"))
         c.create_line(pad_l, pad_t + chart_h, W - pad_r, pad_t + chart_h,
                       fill=t["BORDER"], width=1)
         for i, (date_str, secs) in enumerate(day_secs.items()):
@@ -572,16 +573,16 @@ class HistoryUI:
             if days <= 7:
                 dn = datetime.date.fromisoformat(date_str).strftime("%a")
                 c.create_text(x_center, H - 4, text=dn, anchor="s",
-                              fill=lc, font=("Courier", 7))
+                              fill=lc, font=FONT("micro"))
             elif i % 5 == 0 or date_str == today.isoformat():
                 c.create_text(x_center, H - 4, text=date_str[8:],
-                              anchor="s", fill=lc, font=("Courier", 7))
+                              anchor="s", fill=lc, font=FONT("mono"))
             if secs > 0 and bar_h > 14:
                 hrs = secs / 3600
                 c.create_text(
                     x_center, y0 - 2,
                     text=f"{hrs:.1f}" if hrs >= 1 else f"{int(secs//60)}m",
-                    anchor="s", fill=t["ACCENT"], font=("Courier", 6))
+                    anchor="s", fill=t["ACCENT"], font=FONT("mono_data"))
 
     # ── Session CRUD ───────────────────────────────────────────────────────
 
@@ -611,16 +612,16 @@ class HistoryUI:
         f.pack(fill="both", expand=True, padx=24, pady=(18, 4))
 
         tk.Label(f, text="PROJECT", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(0, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(0, 2))
         proj_var = tk.StringVar(
             value=session["project"] if session
             else (self._hist_filter.get() if self._hist_filter.get() != "All"
                   else names[0]))
         proj_menu = tk.OptionMenu(f, proj_var, *names)
-        proj_menu.config(bg=BG2, fg=TEXT, relief="flat", font=("Courier", 10),
+        proj_menu.config(bg=BG2, fg=TEXT, relief="flat", font=FONT("body"),
                          highlightbackground=BORDER, highlightthickness=1,
                          activebackground=BG3)
-        proj_menu["menu"].config(bg=BG2, fg=TEXT, font=("Courier", 10))
+        proj_menu["menu"].config(bg=BG2, fg=TEXT, font=FONT("body"))
         proj_menu.pack(fill="x", ipady=4)
 
         # Client — read-only, auto-populated from project
@@ -630,7 +631,7 @@ class HistoryUI:
                             p.get("client_id", ""), _sess_clients)
                          for p in _sess_data.get("projects", [])}
         _client_info = tk.Label(f, text="", bg=BG2, fg=ACCENT,
-                                font=("Courier", 9), anchor="w",
+                                font=FONT("body"), anchor="w",
                                 highlightbackground=BORDER, highlightthickness=1)
         _client_info.pack(fill="x", ipady=5, pady=(2, 0))
 
@@ -643,17 +644,17 @@ class HistoryUI:
         _update_client_info()
 
         tk.Label(f, text="DATE  (YYYY-MM-DD)", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(12, 2))
         date_var = tk.StringVar(
             value=session["date"] if session
             else datetime.date.today().isoformat())
         tk.Entry(f, textvariable=date_var, bg=BG2, fg=TEXT,
-                 insertbackground=TEXT, relief="flat", font=("Courier", 11),
+                 insertbackground=TEXT, relief="flat", font=FONT("mono"),
                  highlightbackground=BORDER, highlightthickness=1).pack(
                      fill="x", ipady=6)
 
         tk.Label(f, text="DURATION", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(12, 2))
         dur_row = tk.Frame(f, bg=BG)
         dur_row.pack(fill="x")
         es  = session.get("duration", 0) if session else 0
@@ -663,17 +664,17 @@ class HistoryUI:
         for var, lbl in ((h_v, "h"), (m_v, "m"), (s_v, "s")):
             tk.Entry(dur_row, textvariable=var, width=4, bg=BG2, fg=TEXT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 13), justify="center",
+                     font=FONT("mono_data"), justify="center",
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", ipady=6)
             tk.Label(dur_row, text=lbl, bg=BG, fg=MUTED,
-                     font=("Courier", 11)).pack(side="left", padx=(2, 10))
+                     font=FONT("caption")).pack(side="left", padx=(2, 10))
 
         tk.Label(f, text="NOTE  (optional)", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(12, 2))
         note_var = tk.StringVar(value=session.get("note", "") if session else "")
         tk.Entry(f, textvariable=note_var, bg=BG2, fg=TEXT,
-                 insertbackground=TEXT, relief="flat", font=("Courier", 10),
+                 insertbackground=TEXT, relief="flat", font=FONT("body"),
                  highlightbackground=BORDER, highlightthickness=1).pack(
                      fill="x", ipady=6)
         win.geometry("380x420")
@@ -732,7 +733,7 @@ class HistoryUI:
         mk_btn(br, "Save", save, accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=win.destroy,
                   bg=BG3, fg=MUTED, relief="flat", bd=0,
-                  font=("Courier", 10), padx=14, pady=8,
+                  font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
         win.bind("<Return>", lambda _: save())
 

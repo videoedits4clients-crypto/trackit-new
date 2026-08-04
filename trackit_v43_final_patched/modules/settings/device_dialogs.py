@@ -21,10 +21,10 @@ All user-facing text lives in `modules.settings.strings`.
 import threading
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox
 
 from core.shared.dialog import open_modal
 from core.shared.helpers import mk_btn
+from core.shared.message_dialog import confirm
 from modules.settings import strings
 
 
@@ -112,20 +112,23 @@ def show_manage_devices_dialog(root, t, license_manager, *, on_slot_freed=None) 
 
     def _confirm_and_release(device):
         if device.is_current:
-            confirmed = messagebox.askyesno(
-                strings.MANAGE_DEVICES_CONFIRM_CURRENT_TITLE,
-                strings.MANAGE_DEVICES_CONFIRM_CURRENT_BODY,
-                icon="warning",
+            confirm(
+                root,
+                title=strings.MANAGE_DEVICES_CONFIRM_CURRENT_TITLE,
+                message=strings.MANAGE_DEVICES_CONFIRM_CURRENT_BODY,
+                confirm_label=strings.MANAGE_DEVICES_RELEASE_BUTTON,
+                tone="danger",
+                on_confirm=lambda: _release(device),
             )
         else:
             name = device.computer_name or "this device"
-            confirmed = messagebox.askyesno(
-                strings.MANAGE_DEVICES_CONFIRM_OTHER_TITLE,
-                strings.MANAGE_DEVICES_CONFIRM_OTHER_BODY.format(name=name),
+            confirm(
+                root,
+                title=strings.MANAGE_DEVICES_CONFIRM_OTHER_TITLE,
+                message=strings.MANAGE_DEVICES_CONFIRM_OTHER_BODY.format(name=name),
+                confirm_label=strings.MANAGE_DEVICES_RELEASE_BUTTON,
+                on_confirm=lambda: _release(device),
             )
-        if not confirmed:
-            return
-        _release(device)
 
     def _release(device):
         status_lbl.config(text=strings.MANAGE_DEVICES_RELEASING, fg=MUTED)

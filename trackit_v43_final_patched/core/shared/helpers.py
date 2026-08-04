@@ -163,6 +163,12 @@ def mk_btn(parent: tk.Widget, text: str, cmd, *,
 
        `accent=True`/`danger=True` also work as shorthand aliases for
        `variant="primary"`/`variant="danger"` in this new shape.
+
+       This shape also renders a visible, on-theme focus ring (Tk's own
+       default focus indicator is often invisible or off-theme against a
+       dark background) — required for keyboard (Tab) navigation to be
+       usable at all, and relied on by core.shared.message_dialog's
+       Alert/Confirm/Prompt dialogs.
     """
     from core.shared.theme import T
 
@@ -219,7 +225,12 @@ def _mk_btn_v2(parent, text, cmd, *, variant, icon, small, accent, danger) -> tk
         parent, text=label_text, command=cmd,
         bg=bg, fg=fg, relief="flat", bd=0, font=font,
         padx=padx, pady=SPACE("xs") if small else SPACE("sm"),
-        cursor="hand2", activebackground=hover_bg, activeforeground=fg)
+        cursor="hand2", activebackground=hover_bg, activeforeground=fg,
+        # Explicit, on-theme focus ring -- Tk's un-styled default
+        # highlightcolor is often invisible or off-theme against a dark
+        # background; keyboard-only navigation (Tab) needs a real,
+        # visible indicator of which control currently has focus.
+        highlightthickness=2, highlightbackground=bg, highlightcolor=t["ACCENT"])
 
     btn.bind("<Enter>", lambda e: animate_color(btn, "bg", bg, hover_bg, duration_ms=120))
     btn.bind("<Leave>", lambda e: animate_color(btn, "bg", hover_bg, bg, duration_ms=120))

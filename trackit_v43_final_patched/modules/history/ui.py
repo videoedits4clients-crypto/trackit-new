@@ -18,13 +18,14 @@ Performance improvements vs original:
 import datetime
 import time
 import tkinter as tk
-from tkinter import messagebox, filedialog
+from tkinter import filedialog
 import csv
 
 from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
 from core.shared.logging import log as _log
+from core.shared.message_dialog import alert, confirm
 from core import config as _config
 from core.licensing import license as _license
 
@@ -591,8 +592,7 @@ class HistoryUI:
         data  = db.load_data_cached()
         names = [p["name"] for p in data.get("projects", [])]
         if not names:
-            messagebox.showinfo("No Projects",
-                                "Create a project first.", parent=self._frame)
+            alert(self._app.root, title="No Projects", message="Create a project first.")
             return
         t      = theme.T()
         BG     = t["BG"];  BG2 = t["BG2"]; BG3 = t["BG3"]
@@ -685,8 +685,7 @@ class HistoryUI:
             try:
                 datetime.date.fromisoformat(date)
             except ValueError:
-                messagebox.showerror("Invalid Date",
-                                     "Use YYYY-MM-DD format.", parent=win)
+                alert(win, title="Invalid Date", message="Use YYYY-MM-DD format.", tone="danger")
                 return
             try:
                 h   = int(h_v.get() or 0)
@@ -695,8 +694,7 @@ class HistoryUI:
                 dur = h * 3600 + m * 60 + sec
                 assert dur > 0
             except (ValueError, AssertionError):
-                messagebox.showerror("Invalid Duration",
-                                     "Enter at least 1 second.", parent=win)
+                alert(win, title="Invalid Duration", message="Enter at least 1 second.", tone="danger")
                 return
 
             sessions = db.load_sessions()
@@ -742,20 +740,27 @@ class HistoryUI:
         proj = session.get("project", "")
         dur  = fmt_duration(session.get("duration", 0))
         date = session.get("date", "")
-        if not messagebox.askyesno(
-                "Delete Session",
-                f"Delete this session?\n\n  {proj}\n  {date}  ·  {dur}\n\n"
-                "This cannot be undone.", icon="warning"):
-            return
-        sessions = db.load_sessions()
-        sid = session.get("id", ""); ts = session.get("timestamp", "")
-        sessions = [s for s in sessions
-                    if not ((sid and s.get("id") == sid)
-                            or (not sid and s.get("timestamp") == ts
-                                and s.get("project") == proj))]
-        db.save_sessions(sessions)
-        bus.emit("session.deleted", session=session)
-        self._refresh()
+
+        def _do_delete():
+            sessions = db.load_sessions()
+            sid = session.get("id", ""); ts = session.get("timestamp", "")
+            remaining = [s for s in sessions
+                         if not ((sid and s.get("id") == sid)
+                                 or (not sid and s.get("timestamp") == ts
+                                     and s.get("project") == proj))]
+            db.save_sessions(remaining)
+            bus.emit("session.deleted", session=session)
+            self._refresh()
+
+        confirm(
+            self._app.root,
+            title="Delete Session",
+            message=(f"Delete this session?\n\n  {proj}\n  {date}  ·  {dur}\n\n"
+                     "This cannot be undone."),
+            confirm_label="Delete",
+            tone="danger",
+            on_confirm=_do_delete,
+        )
 
     # ── CSV Export ─────────────────────────────────────────────────────────
 
@@ -765,7 +770,7 @@ class HistoryUI:
         if filt != "All":
             sessions = [s for s in sessions if s["project"] == filt]
         if not sessions:
-            messagebox.showinfo("Export", "No sessions to export.")
+            alert(self._app.root, title="Export", message="No sessions to export.")
             return
         import datetime as _dt
         _ts = _dt.datetime.now().strftime("%Y-%m-%d_%H-%M")
@@ -791,8 +796,8 @@ class HistoryUI:
                              fmt_duration(s["duration"]),
                              s.get("timestamp", ""), s.get("note", ""),
                              "yes" if s.get("auto") else "no"])
-        messagebox.showinfo("Export",
-                            f"Exported {len(sessions)} sessions:\n{path}")
+        alert(self._app.root, title="Export",
+              message=f"Exported {len(sessions)} sessions:\n{path}")
 
     # ── Invoice stubs ──────────────────────────────────────────────────────
 
@@ -813,10 +818,12 @@ class HistoryUI:
             bus.emit("invoice.generate_from_history_by_client",
                      client=client_filt)
         else:
-            messagebox.showinfo(
-                "Invoice",
-                "Please filter by a Client or a specific Project first.\n"
-                "(Use the dropdowns above)")
+            alert(
+                self._app.root,
+                title="Invoice",
+                message="Please filter by a Client or a specific Project first.\n"
+                        "(Use the dropdowns above)",
+            )
 
     def _manual_invoice(self):
         bus.emit("invoice.open_manual_dialog")

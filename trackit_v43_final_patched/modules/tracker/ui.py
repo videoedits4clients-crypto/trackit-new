@@ -7,11 +7,11 @@ Owns: live timer card, TODAY strip, PROJECTS list, ghost banner,
 """
 import datetime
 import tkinter as tk
-from tkinter import messagebox
 
 from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, scrollable_frame, bind_mousewheel
+from core.shared.message_dialog import alert, confirm
 from core.shared.window import extract_project_name, match_project
 
 
@@ -1406,8 +1406,7 @@ class TrackerUI:
             apps = [a.strip() for a in apps_var.get().split(",") if a.strip()]
             kws  = [k.strip() for k in kw_var.get().split(",") if k.strip()]
             if not name:
-                messagebox.showwarning("Missing", "Project name is required.",
-                                       parent=win)
+                alert(win, title="Missing", message="Project name is required.", tone="warning")
                 return
             # Block save: non-creative exe with no keywords → will never track
             if not kws and apps:
@@ -1415,16 +1414,20 @@ class TrackerUI:
                 nc = [a for a in apps if not _ice(a.lower())]
                 if nc:
                     nc_str = ", ".join(nc)
-                    messagebox.showwarning(
-                        "Title Keyword Required",
-                        f"{nc_str} is not a creative app.\n\n"
-                        "Without a Title Keyword it will NEVER match any window.\n\n"
-                        "Add a keyword — e.g. for Chrome:\n"
-                        "  \"whatsapp\"  → web.whatsapp.com\n"
-                        "  \"figma\"  → figma.com tabs\n"
-                        "  \"sheet name\"  → a specific Google Sheet",
-                        parent=win)
-                    kw_entry.focus_set()
+                    alert(
+                        win,
+                        title="Title Keyword Required",
+                        message=(
+                            f"{nc_str} is not a creative app.\n\n"
+                            "Without a Title Keyword it will NEVER match any window.\n\n"
+                            "Add a keyword — e.g. for Chrome:\n"
+                            "  \"whatsapp\"  → web.whatsapp.com\n"
+                            "  \"figma\"  → figma.com tabs\n"
+                            "  \"sheet name\"  → a specific Google Sheet"
+                        ),
+                        tone="warning",
+                        on_close=kw_entry.focus_set,
+                    )
                     return
             data = db.load_data()
             try:
@@ -1487,11 +1490,18 @@ class TrackerUI:
         win.bind("<Return>", lambda _: save())
 
     def _delete_project(self, name: str):
-        if not messagebox.askyesno("Delete",
-                                   f"Delete '{name}'?\nSession history is kept."):
-            return
-        data = db.load_data()
-        data["projects"] = [p for p in data["projects"] if p["name"] != name]
-        db.save_data(data)
-        self._refresh_list()
-        bus.emit("project.deleted", project_name=name)
+        def _do_delete():
+            data = db.load_data()
+            data["projects"] = [p for p in data["projects"] if p["name"] != name]
+            db.save_data(data)
+            self._refresh_list()
+            bus.emit("project.deleted", project_name=name)
+
+        confirm(
+            self._app.root,
+            title="Delete",
+            message=f"Delete '{name}'?\nSession history is kept.",
+            confirm_label="Delete",
+            tone="danger",
+            on_confirm=_do_delete,
+        )

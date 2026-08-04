@@ -8,6 +8,7 @@ from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, is_startup_enabled, set_startup, bind_mousewheel, send_toast
 from core.shared.logging import log
 from core.shared.message_dialog import alert, confirm
+from core.shared.theme import FONT
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError
 from core import config as _config
 from core.licensing import license as _license
@@ -181,15 +182,15 @@ class SettingsUI:
         win.protocol("WM_DELETE_WINDOW", _close)
 
         tk.Label(win, text="Apps you have open now", bg=BG, fg=TEXT,
-                 font=("Courier", 11, "bold")).pack(anchor="w", padx=18, pady=(16, 2))
+                 font=FONT("heading")).pack(anchor="w", padx=18, pady=(16, 2))
         tk.Label(win, text="Open the app you want to track, then pick it here — "
                            "the exact .exe is filled in for you.",
-                 bg=BG, fg=MUTED, font=("Courier", 8), justify="left",
+                 bg=BG, fg=MUTED, font=FONT("caption"), justify="left",
                  wraplength=384).pack(anchor="w", padx=18, pady=(0, 10))
 
         search_var = tk.StringVar()
         se = tk.Entry(win, textvariable=search_var, bg=BG3, fg=TEXT,
-                      insertbackground=TEXT, relief="flat", font=("Courier", 10),
+                      insertbackground=TEXT, relief="flat", font=FONT("body"),
                       highlightbackground=BORDER, highlightthickness=1)
         se.pack(fill="x", padx=18, ipady=4)
         se.insert(0, ""); se.focus_set()
@@ -221,12 +222,12 @@ class SettingsUI:
             if not apps:
                 tk.Label(inner, text="Couldn't read running apps.\n"
                                      "Type the .exe name manually instead.",
-                         bg=BG, fg=MUTED, font=("Courier", 9),
+                         bg=BG, fg=MUTED, font=FONT("body"),
                          justify="left").pack(anchor="w", pady=8)
                 return
             if not shown:
                 tk.Label(inner, text="No open apps match that.", bg=BG, fg=MUTED,
-                         font=("Courier", 9)).pack(anchor="w", pady=8)
+                         font=FONT("body")).pack(anchor="w", pady=8)
                 return
             for exe in shown:
                 reason = is_disabled(exe)
@@ -235,21 +236,21 @@ class SettingsUI:
                 row.pack(fill="x", pady=2)
                 tk.Label(row, text=f"  {exe}", bg=BG3,
                          fg=(MUTED if reason else TEXT),
-                         font=("Courier", 9)).pack(side="left", pady=4)
+                         font=FONT("mono")).pack(side="left", pady=4)
                 if reason:
                     tk.Label(row, text=f"{reason} ", bg=BG3, fg=MUTED,
-                             font=("Courier", 7)).pack(side="right")
+                             font=FONT("micro")).pack(side="right")
                 else:
                     def _pick(e=None, x=exe, r=row):
                         if on_pick(x):
                             for c in r.winfo_children():
                                 c.destroy()
                             tk.Label(r, text=f"  {x}", bg=BG3, fg=MUTED,
-                                     font=("Courier", 9)).pack(side="left", pady=4)
+                                     font=FONT("mono")).pack(side="left", pady=4)
                             tk.Label(r, text="✓ added ", bg=BG3, fg=ACCENT,
-                                     font=("Courier", 8, "bold")).pack(side="right")
+                                     font=FONT("badge")).pack(side="right")
                     add = tk.Label(row, text="＋ add ", bg=BG3, fg=ACCENT,
-                                   font=("Courier", 8, "bold"), cursor="hand2")
+                                   font=FONT("badge"), cursor="hand2")
                     add.pack(side="right")
                     add.bind("<Button-1>", _pick)
                     row.bind("<Button-1>", _pick)
@@ -275,7 +276,7 @@ class SettingsUI:
         BORDER = t["BORDER"]; RED = t.get("RED", "#e06c6c")
 
         tk.Label(f, text="AUTO-TRACKED APPS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=24, pady=(8, 6))
+                 font=FONT("caption")).pack(anchor="w", padx=24, pady=(8, 6))
 
         card = tk.Frame(f, bg=BG2, highlightbackground=BORDER, highlightthickness=1)
         card.pack(fill="x", padx=24, pady=(0, 8))
@@ -287,11 +288,11 @@ class SettingsUI:
         # pair, so a future enterprise tier inherits the feature automatically.
         if _license.tier == "free":
             tk.Label(body, text="🔒  Custom tracked apps",
-                     bg=BG2, fg=TEXT, font=("Courier", 10, "bold")).pack(anchor="w")
+                     bg=BG2, fg=TEXT, font=FONT("body_bold")).pack(anchor="w")
             tk.Label(body,
                      text="Add your own apps to auto-detection.\n"
                           "Available on Studio and Pro.",
-                     bg=BG2, fg=MUTED, font=("Courier", 8),
+                     bg=BG2, fg=MUTED, font=FONT("caption"),
                      justify="left").pack(anchor="w", pady=(4, 0))
             return
 
@@ -403,12 +404,12 @@ class SettingsUI:
             lft = tk.Frame(hdr, bg=BG2)
             lft.pack(side="left", fill="x", expand=True, padx=(0, 12))
             tk.Label(lft, text="Custom tracked apps", bg=BG2, fg=TEXT,
-                     font=("Courier", 10, "bold")).pack(anchor="w")
+                     font=FONT("body_bold")).pack(anchor="w")
             _ta_sub = tk.Label(
                 lft,
                 text="Extra apps to auto-detect. The Adobe suite, Resolve, "
                      "Blender, Maya, the major DAWs & more are built in.",
-                bg=BG2, fg=MUTED, font=("Courier", 8),
+                bg=BG2, fg=MUTED, font=FONT("caption"),
                 justify="left", wraplength=320)
             _ta_sub.pack(anchor="w")
             lft.bind("<Configure>",
@@ -422,12 +423,12 @@ class SettingsUI:
                 _entry_var = tk.StringVar()
                 ent = tk.Entry(add_row, textvariable=_entry_var,
                                bg=BG3, fg=TEXT, insertbackground=TEXT,
-                               relief="flat", font=("Courier", 10),
+                               relief="flat", font=FONT("body"),
                                highlightbackground=BORDER, highlightthickness=1)
                 ent.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 6))
                 ent.bind("<Return>", lambda e: _add_app(_entry_var))
                 tk.Label(add_row, text="e.g. clipstudiopaint.exe", bg=BG2,
-                         fg=MUTED, font=("Courier", 7)).pack(
+                         fg=MUTED, font=FONT("micro")).pack(
                              side="left", padx=(0, 6))
                 mk_btn(add_row, "Add", lambda: _add_app(_entry_var),
                        small=True).pack(side="left")
@@ -444,7 +445,7 @@ class SettingsUI:
                 pick_row = tk.Frame(body, bg=BG2)
                 pick_row.pack(fill="x", pady=(2, 2))
                 tk.Label(pick_row, text="…or ", bg=BG2, fg=MUTED,
-                         font=("Courier", 8)).pack(side="left")
+                         font=FONT("caption")).pack(side="left")
                 mk_btn(pick_row, "＋ Pick from open apps",
                        lambda: self._open_running_apps_picker(
                            t, _reason,
@@ -454,7 +455,7 @@ class SettingsUI:
 
                 # Curated suggestions — popular apps not built in. 3 per row.
                 tk.Label(body, text="Popular apps:", bg=BG2, fg=MUTED,
-                         font=("Courier", 8)).pack(anchor="w", pady=(10, 2))
+                         font=FONT("caption")).pack(anchor="w", pady=(10, 2))
                 sugg = tk.Frame(body, bg=BG2)
                 sugg.pack(fill="x")
                 _prow = None
@@ -465,12 +466,12 @@ class SettingsUI:
                     _rsn = _reason(_exe)
                     if _rsn:
                         tk.Label(_prow, text=f" {_name} · {_rsn} ", bg=BG3,
-                                 fg=MUTED, font=("Courier", 8),
+                                 fg=MUTED, font=FONT("caption"),
                                  highlightbackground=BORDER, highlightthickness=1
                                  ).pack(side="left", padx=(0, 4), pady=1)
                     else:
                         pill = tk.Label(_prow, text=f" ＋ {_name} ", bg=BG3,
-                                        fg=ACCENT, font=("Courier", 8),
+                                        fg=ACCENT, font=FONT("caption"),
                                         cursor="hand2",
                                         highlightbackground=BORDER,
                                         highlightthickness=1)
@@ -485,17 +486,17 @@ class SettingsUI:
                 tk.Label(lst, text="No custom apps yet."
                               + (" Type an .exe above to add one."
                                  if self._ta_editing else ""),
-                         bg=BG2, fg=MUTED, font=("Courier", 8)).pack(anchor="w")
+                         bg=BG2, fg=MUTED, font=FONT("caption")).pack(anchor="w")
             else:
                 for exe in self._ta_working:
                     row = tk.Frame(lst, bg=BG3, highlightbackground=BORDER,
                                    highlightthickness=1)
                     row.pack(fill="x", pady=2)
                     tk.Label(row, text=f"  {exe}", bg=BG3, fg=ACCENT,
-                             font=("Courier", 9)).pack(side="left", pady=3)
+                             font=FONT("mono")).pack(side="left", pady=3)
                     if self._ta_editing:
                         x = tk.Label(row, text="✕ ", bg=BG3, fg=RED,
-                                     font=("Courier", 9, "bold"), cursor="hand2")
+                                     font=FONT("button_sm"), cursor="hand2")
                         x.pack(side="right", padx=(0, 6))
                         x.bind("<Button-1>", lambda e, a=exe: _remove_app(a))
 
@@ -525,7 +526,7 @@ class SettingsUI:
         f = _inner   # alias for convenience
 
         tk.Label(f, text="SETTINGS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=24, pady=(18, 10))
+                 font=FONT("caption")).pack(anchor="w", padx=24, pady=(18, 10))
 
         def card(title, subtitle):
             c = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
@@ -536,9 +537,9 @@ class SettingsUI:
             lft = tk.Frame(inn, bg=BG2)
             lft.pack(side="left", fill="x", expand=True)
             tk.Label(lft, text=title, bg=BG2, fg=TEXT,
-                     font=("Courier", 10, "bold")).pack(anchor="w")
+                     font=FONT("body_bold")).pack(anchor="w")
             sub_lbl = tk.Label(lft, text=subtitle, bg=BG2, fg=MUTED,
-                               font=("Courier", 8), wraplength=300, justify="left")
+                               font=FONT("caption"), wraplength=300, justify="left")
             sub_lbl.pack(anchor="w")
             lft.bind("<Configure>",
                      lambda e, lbl=sub_lbl:
@@ -569,11 +570,11 @@ class SettingsUI:
         self._timeout_var = tk.StringVar(value=str(INACTIVITY_TIMEOUT))
         tk.Entry(rgt2, textvariable=self._timeout_var, width=5,
                  bg=BG3, fg=TEXT, insertbackground=TEXT, relief="flat",
-                 font=("Courier", 11), justify="center",
+                 font=FONT("mono_data"), justify="center",
                  highlightbackground=BORDER, highlightthickness=1).pack(
                      side="left", ipady=4, padx=(0, 6))
         tk.Label(rgt2, text="sec", bg=BG2, fg=MUTED,
-                 font=("Courier", 9)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         def apply_timeout():
             try:
@@ -615,7 +616,7 @@ class SettingsUI:
                 text=f"{n} project{'s' if n != 1 else ''} suppressed"
                      if n else "None suppressed")
         _na_lbl = tk.Label(rgt4, text="", bg=BG2, fg=MUTED,
-                           font=("Courier", 8), anchor="e")
+                           font=FONT("body"), anchor="e")
         _na_lbl.pack(anchor="e", pady=(0, 4))
         refresh_count()
         def clear_never_ask():
@@ -646,7 +647,7 @@ class SettingsUI:
         # most of the Settings tab on every load.
         if _license.has("invoices"):
             tk.Label(f, text="INVOICE DETAILS", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=24, pady=(8, 6))
+                     font=FONT("caption")).pack(anchor="w", padx=24, pady=(8, 6))
             inv_card = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                                 highlightthickness=1)
             inv_card.pack(fill="x", padx=24, pady=(0, 8))
@@ -659,10 +660,10 @@ class SettingsUI:
             inv_left = tk.Frame(inv_summary_row, bg=BG2)
             inv_left.pack(side="left", fill="x", expand=True, padx=(0, 12))
             _inv_name_lbl = tk.Label(inv_left, text="", bg=BG2, fg=TEXT,
-                                     font=("Courier", 10, "bold"))
+                                     font=FONT("body_bold"))
             _inv_name_lbl.pack(anchor="w")
             _inv_sub_lbl = tk.Label(inv_left, text="", bg=BG2, fg=MUTED,
-                                    font=("Courier", 8), wraplength=300,
+                                    font=FONT("caption"), wraplength=300,
                                     justify="left")
             _inv_sub_lbl.pack(anchor="w")
             inv_left.bind(
@@ -710,11 +711,11 @@ class SettingsUI:
                 inv_fields = {}
                 for key, label in field_defs:
                     tk.Label(iscroll, text=label, bg=BG, fg=MUTED,
-                             font=("Courier", 8)).pack(anchor="w", pady=(8, 1))
+                             font=FONT("caption")).pack(anchor="w", pady=(8, 1))
                     var = tk.StringVar(value=inv_data.get(key, ""))
                     tk.Entry(iscroll, textvariable=var, bg=BG3, fg=TEXT,
                              insertbackground=TEXT, relief="flat",
-                             font=("Courier", 10),
+                             font=FONT("body"),
                              highlightbackground=BORDER,
                              highlightthickness=1).pack(fill="x", ipady=5)
                     inv_fields[key] = var
@@ -733,7 +734,7 @@ class SettingsUI:
                        accent=True).pack(side="right")
                 tk.Button(btn_row, text="Cancel", command=iwin.destroy,
                           bg=BG3, fg=MUTED, relief="flat", bd=0,
-                          font=("Courier", 10), padx=10, pady=6,
+                          font=FONT("body"), padx=10, pady=6,
                           cursor="hand2").pack(side="right", padx=(0, 8))
 
             mk_btn(_inv_edit_btn_holder, "Edit Details",
@@ -748,12 +749,12 @@ class SettingsUI:
         clients_hdr_row.pack(fill="x", padx=24, pady=(8, 6))
 
         _clients_count_lbl = tk.Label(clients_hdr_row, text="CLIENTS",
-                                      bg=BG, fg=MUTED, font=("Courier", 8),
+                                      bg=BG, fg=MUTED, font=FONT("caption"),
                                       cursor="hand2")
         _clients_count_lbl.pack(side="left")
 
         _clients_toggle_lbl = tk.Label(clients_hdr_row, text="▾ collapse",
-                                       bg=BG, fg=ACCENT, font=("Courier", 8),
+                                       bg=BG, fg=ACCENT, font=FONT("caption"),
                                        cursor="hand2")
         _clients_toggle_lbl.pack(side="right")
 
@@ -805,7 +806,7 @@ class SettingsUI:
             it invisible — this variant uses a visible border instead)."""
             b = tk.Button(parent, text=text, command=cmd,
                          bg=BG2, fg=TEXT, relief="flat", bd=0,
-                         font=("Courier", 9, "bold"), padx=10, pady=5,
+                         font=FONT("button_sm"), padx=10, pady=5,
                          cursor="hand2",
                          activebackground=BORDER, activeforeground=ACCENT,
                          highlightbackground=BORDER, highlightthickness=1)
@@ -830,7 +831,7 @@ class SettingsUI:
                 tk.Label(_clients_list_frame,
                          text="No clients yet. Add one from a project's "
                               "edit dialog, or click + Add Client below.",
-                         bg=BG2, fg=MUTED, font=("Courier", 9),
+                         bg=BG2, fg=MUTED, font=FONT("body"),
                          wraplength=420, justify="left").pack(
                              anchor="w", pady=(0, 4))
                 return
@@ -870,7 +871,7 @@ class SettingsUI:
                     self._app._switch_tab("HISTORY")
 
                 name_lbl = tk.Label(left, text=c["name"], bg=BG3, fg=TEXT,
-                                    font=("Courier", 10, "bold"),
+                                    font=FONT("body_bold"),
                                     cursor="hand2")
                 name_lbl.pack(anchor="w")
                 name_lbl.bind("<Button-1>", lambda e, f=_view_in_history: f())
@@ -881,13 +882,13 @@ class SettingsUI:
                 meta_row.pack(anchor="w")
                 tk.Label(meta_row,
                          text=f"{proj_count} project{'s' if proj_count != 1 else ''}",
-                         bg=BG3, fg=MUTED, font=("Courier", 8)).pack(side="left")
+                         bg=BG3, fg=MUTED, font=FONT("caption")).pack(side="left")
                 tk.Label(meta_row, text="  ·  ", bg=BG3, fg=MUTED,
-                         font=("Courier", 8)).pack(side="left")
+                         font=FONT("caption")).pack(side="left")
                 tk.Label(meta_row, text=time_str, bg=BG3, fg=ACCENT,
-                         font=("Courier", 8, "bold")).pack(side="left")
+                         font=FONT("mono_data")).pack(side="left")
                 tk.Label(meta_row, text=" tracked", bg=BG3, fg=MUTED,
-                         font=("Courier", 8)).pack(side="left")
+                         font=FONT("caption")).pack(side="left")
 
                 right = tk.Frame(row_inner, bg=BG3)
                 right.pack(side="right")
@@ -945,11 +946,11 @@ class SettingsUI:
             rwin.bind("<Escape>", lambda e: rwin.destroy())
 
             tk.Label(rwin, text="CLIENT NAME", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=18, pady=(16, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=18, pady=(16, 2))
             name_var = tk.StringVar(value=client_obj["name"])
             entry = tk.Entry(rwin, textvariable=name_var, bg=BG2, fg=TEXT,
                              insertbackground=TEXT, relief="flat",
-                             font=("Courier", 11),
+                             font=FONT("body"),
                              highlightbackground=BORDER, highlightthickness=1)
             entry.pack(fill="x", padx=18, ipady=6)
             entry.focus_set()
@@ -975,7 +976,7 @@ class SettingsUI:
             mk_btn(btn_row, "Save", _do_rename, accent=True).pack(side="right")
             tk.Button(btn_row, text="Cancel", command=rwin.destroy,
                       bg=BG3, fg=MUTED, relief="flat", bd=0,
-                      font=("Courier", 10), padx=10, pady=6,
+                      font=FONT("body"), padx=10, pady=6,
                       cursor="hand2").pack(side="right", padx=(0, 8))
             rwin.bind("<Return>", lambda _: _do_rename())
 
@@ -992,11 +993,11 @@ class SettingsUI:
             awin.bind("<Escape>", lambda e: awin.destroy())
 
             tk.Label(awin, text="CLIENT NAME", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=18, pady=(16, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=18, pady=(16, 2))
             name_var = tk.StringVar()
             entry = tk.Entry(awin, textvariable=name_var, bg=BG2, fg=TEXT,
                              insertbackground=TEXT, relief="flat",
-                             font=("Courier", 11),
+                             font=FONT("body"),
                              highlightbackground=BORDER, highlightthickness=1)
             entry.pack(fill="x", padx=18, ipady=6)
             entry.focus_set()
@@ -1017,7 +1018,7 @@ class SettingsUI:
             mk_btn(btn_row, "Add", _do_add, accent=True).pack(side="right")
             tk.Button(btn_row, text="Cancel", command=awin.destroy,
                       bg=BG3, fg=MUTED, relief="flat", bd=0,
-                      font=("Courier", 10), padx=10, pady=6,
+                      font=FONT("body"), padx=10, pady=6,
                       cursor="hand2").pack(side="right", padx=(0, 8))
             awin.bind("<Return>", lambda _: _do_add())
 
@@ -1035,7 +1036,7 @@ class SettingsUI:
         from modules.settings.device_dialogs import show_manage_devices_dialog
 
         tk.Label(f, text="LICENSE", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=24, pady=(8, 6))
+                 font=FONT("caption")).pack(anchor="w", padx=24, pady=(8, 6))
 
         lic_card = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
@@ -1053,43 +1054,46 @@ class SettingsUI:
         _tier_lbl = tk.Label(status_row,
                              text=_lic.tier.upper(),
                              bg=BG2, fg=_tier_color(_lic.tier),
-                             font=("Courier", 14, "bold"))
+                             font=FONT("heading"))
         _tier_lbl.pack(side="left")
 
         _status_badge = tk.Label(status_row,
                                  text="  VALID" if _lic.is_valid else "  FREE",
                                  bg=BG2,
                                  fg=ACCENT if _lic.is_valid else MUTED,
-                                 font=("Courier", 9))
+                                 font=FONT("body"))
         _status_badge.pack(side="left", padx=(8, 0))
 
         # Customer row (shown only when activated)
         _cust_lbl = tk.Label(lic_inner,
                              text=f"Licensed to: {_lic.customer}" if _lic.customer else "",
-                             bg=BG2, fg=MUTED, font=("Courier", 8))
+                             bg=BG2, fg=MUTED, font=FONT("caption"))
         _cust_lbl.pack(anchor="w")
 
         # License health banner -- entirely driven by LicenseManager.
         # get_banner_state(); see _refresh_banner() for the level->color
         # lookup (the only "decision" made on this side).
-        self._banner_lbl = tk.Label(lic_inner, text="", bg=BG2, font=("Courier", 8),
+        self._banner_lbl = tk.Label(lic_inner, text="", bg=BG2, font=FONT("caption"),
                                      wraplength=360, justify="left")
         self._banner_lbl.pack(anchor="w", pady=(4, 0))
         self._refresh_banner()
 
-        # License key entry
+        # License key entry -- the one site in this app where a monospace
+        # face is functionally load-bearing: a license key is a string the
+        # user must type or visually verify, and Consolas disambiguates
+        # 0/O and 1/I/l in a way a proportional face doesn't.
         tk.Label(lic_inner, text="License key", bg=BG2, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(10, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(10, 2))
         _key_var = tk.StringVar()
         _key_entry = tk.Entry(lic_inner, textvariable=_key_var,
                               bg=BG3, fg=TEXT, insertbackground=TEXT,
-                              relief="flat", font=("Courier", 9),
+                              relief="flat", font=FONT("mono"),
                               highlightbackground=BORDER, highlightthickness=1)
         _key_entry.pack(fill="x", ipady=5)
 
         # Message label
         _msg_lbl = tk.Label(lic_inner, text="", bg=BG2,
-                            font=("Courier", 8))
+                            font=FONT("caption"))
         _msg_lbl.pack(anchor="w", pady=(4, 0))
 
         def _show_msg(text, ok=True):
@@ -1340,10 +1344,10 @@ class SettingsUI:
         inn4 = tk.Frame(c4, bg=BG2)
         inn4.pack(fill="x", padx=16, pady=14)
         tk.Label(inn4, text="Data folder", bg=BG2, fg=TEXT,
-                 font=("Courier", 10, "bold")).pack(anchor="w")
+                 font=FONT("body_bold")).pack(anchor="w")
         from core.app import APP_DIR
         tk.Label(inn4, text=str(APP_DIR), bg=BG2, fg=MUTED,
-                 font=("Courier", 8), wraplength=400).pack(anchor="w", pady=(4, 0))
+                 font=FONT("caption"), wraplength=400).pack(anchor="w", pady=(4, 0))
         import os
         mk_btn(inn4, "Open Folder",
                lambda: os.startfile(str(APP_DIR)),
@@ -1355,7 +1359,7 @@ class SettingsUI:
         tk.Label(f,
                  text=f"{build_label} v{ver}  ·  Smart creative project tracking",
                  bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="bottom", pady=10)
+                 font=FONT("caption")).pack(side="bottom", pady=10)
         # Bind scroll over all settings content (static, so once is enough)
         try: self._settings_propagate(_inner)
         except Exception: pass

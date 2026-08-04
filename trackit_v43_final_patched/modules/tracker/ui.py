@@ -12,6 +12,7 @@ from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, scrollable_frame, bind_mousewheel
 from core.shared.message_dialog import alert, confirm
+from core.shared.theme import FONT
 from core.shared.window import extract_project_name, match_project
 
 
@@ -68,7 +69,7 @@ class TrackerUI:
         self._auto_banner_lbl = tk.Label(
             self._auto_banner,
             text=banner_text,
-            bg=banner_bg, fg=banner_fg, font=("Courier", 8, "bold"))
+            bg=banner_bg, fg=banner_fg, font=FONT("caption"))
         self._auto_banner_lbl.pack(pady=5, fill="x")
         self._auto_banner.bind(
             "<Configure>",
@@ -82,22 +83,22 @@ class TrackerUI:
         card_top = tk.Frame(card, bg=BG2)
         card_top.pack(fill="x", padx=14, pady=(10, 0))
         tk.Label(card_top, text="NOW TRACKING", bg=BG2, fg=MUTED,
-                 font=("Courier", 7)).pack(side="left", anchor="w")
+                 font=FONT("micro")).pack(side="left", anchor="w")
         self._timer_label = tk.Label(card_top, text="00m 00s",
                                      bg=BG2, fg=MUTED,
-                                     font=("Courier", 18, "bold"))
+                                     font=FONT("mono_lg"))
         self._timer_label.pack(side="right", anchor="e")
         self._proj_label = tk.Label(card, text="Waiting for project app…",
                                     bg=BG2, fg=TEXT,
-                                    font=("Courier", 13, "bold"))
+                                    font=FONT("subheading"))
         self._proj_label.pack(anchor="w", padx=14)
         self._state_label = tk.Label(card,
                                      text="Open a tracked project to begin",
                                      bg=BG2, fg=MUTED,
-                                     font=("Courier", 8))
+                                     font=FONT("caption"))
         self._state_label.pack(anchor="w", padx=14, pady=(1, 8))
         self._window_label = tk.Label(card, text="", bg=BG2, fg=MUTED,
-                                      font=("Courier", 7), wraplength=430)
+                                      font=FONT("micro"), wraplength=430)
         self._window_label.pack(anchor="w", padx=14)
 
         # ── Action row ─────────────────────────────────────────────────
@@ -113,17 +114,17 @@ class TrackerUI:
         self._ghost_inner.pack(fill="x", padx=12, pady=7)
         self._ghost_label = tk.Label(self._ghost_inner, text="",
                                      bg=AMBER, fg=BG,
-                                     font=("Courier", 9, "bold"))
+                                     font=FONT("body_bold"))
         self._ghost_label.pack(side="left", fill="x", expand=True)
         tk.Button(self._ghost_inner, text="Track It",
                   command=self._ghost_track,
                   bg=BG, fg=ACCENT, relief="flat", bd=0,
-                  font=("Courier", 9, "bold"), padx=10, pady=3,
+                  font=FONT("button_sm"), padx=10, pady=3,
                   cursor="hand2").pack(side="right", padx=(8, 0))
         tk.Button(self._ghost_inner, text="Not Now",
                   command=self._ghost_dismiss,
                   bg=AMBER, fg=BG, relief="flat", bd=0,
-                  font=("Courier", 9), padx=8, pady=3,
+                  font=FONT("body"), padx=8, pady=3,
                   cursor="hand2").pack(side="right")
 
         # ── TODAY strip ─────────────────────────────────────────────────
@@ -136,7 +137,7 @@ class TrackerUI:
         today_hdr.pack(fill="x")
         self._today_toggle_lbl = tk.Label(today_hdr, text="▾  TODAY",
                                           bg=BG2, fg=MUTED,
-                                          font=("Courier", 8), cursor="hand2")
+                                          font=FONT("caption"), cursor="hand2")
         self._today_toggle_lbl.pack(side="left", padx=14, pady=(7, 3))
 
         def _toggle_today(e=None):
@@ -174,7 +175,7 @@ class TrackerUI:
         proj_hdr = tk.Frame(f, bg=BG)
         proj_hdr.pack(fill="x", padx=24, pady=(4, 2))
         tk.Label(proj_hdr, text="PROJECTS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         # Filter tabs
         _FILTERS = [
@@ -191,7 +192,7 @@ class TrackerUI:
 
         def _make_filter_btn(key, label):
             btn = tk.Label(_fbtn_row, text=label, bg=BG3, fg=MUTED,
-                           font=("Courier", 7, "bold"), padx=7, pady=3,
+                           font=FONT("badge"), padx=7, pady=3,
                            cursor="hand2", relief="flat")
             btn.pack(side="left", padx=(0, 3))
             def _activate(k=key, b=btn):
@@ -215,7 +216,7 @@ class TrackerUI:
         tk.Frame(f, bg=t["BORDER"], height=1).pack(fill="x", padx=24)
         tk.Label(f,
                  text="Tracks active window · 30s inactivity pauses timer",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(pady=5)
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(pady=5)
 
         self._refresh_list()
         self._refresh_today()
@@ -411,15 +412,15 @@ class TrackerUI:
             row = tk.Frame(self._today_inner, bg=t["BG2"])
             row.pack(fill="x", pady=1)
             tk.Label(row, text=proj["name"], bg=t["BG2"], fg=t["TEXT"],
-                     font=("Courier", 9)).pack(side="left")
+                     font=FONT("body")).pack(side="left")
             tk.Label(row, text=fmt_duration(total),
                      bg=t["BG2"], fg=t["ACCENT"],
-                     font=("Courier", 9, "bold")).pack(side="right")
+                     font=FONT("mono_data")).pack(side="right")
         if not shown:
             tk.Label(self._today_inner,
                      text="Nothing tracked today yet.",
                      bg=t["BG2"], fg=t["MUTED"],
-                     font=("Courier", 9)).pack(anchor="w")
+                     font=FONT("body")).pack(anchor="w")
         self._today_inner.update_idletasks()
         self._today_canvas.configure(
             scrollregion=self._today_canvas.bbox("all"))
@@ -454,7 +455,7 @@ class TrackerUI:
         if not projects:
             tk.Label(self._list_frame,
                      text="No projects yet.\nClick '+ New Project' to add one.",
-                     bg=t["BG"], fg=t["MUTED"], font=("Courier", 10),
+                     bg=t["BG"], fg=t["MUTED"], font=FONT("body"),
                      justify="center").pack(pady=30)
             try: self._list_propagate(self._list_frame)
             except Exception: pass
@@ -480,7 +481,7 @@ class TrackerUI:
         if not projects:
             tk.Label(self._list_frame,
                      text=f"No projects match this filter.",
-                     bg=t["BG"], fg=t["MUTED"], font=("Courier", 10)).pack(pady=20)
+                     bg=t["BG"], fg=t["MUTED"], font=FONT("body")).pack(pady=20)
             try: self._list_propagate(self._list_frame)
             except Exception: pass
             try: self._canvas.yview_moveto(0)
@@ -541,16 +542,16 @@ class TrackerUI:
         nr.pack(anchor="w")
         if is_live:
             tk.Label(nr, text="▶ ", bg=BG2, fg=ACCENT,
-                     font=("Courier", 9)).pack(side="left")
+                     font=FONT("micro")).pack(side="left")
         tk.Label(nr, text=proj["name"], bg=BG2, fg=TEXT,
-                 font=("Courier", 11, "bold")).pack(side="left")
+                 font=FONT("subheading")).pack(side="left")
         # Show client name alongside project name if assigned
         _pdata  = db.load_data_cached()
         _cname  = db.get_client_name(proj.get("client_id", ""),
                                      _pdata.get("clients", []))
         if _cname:
             tk.Label(nr, text=f"  ·  {_cname}", bg=BG2, fg=ACCENT,
-                     font=("Courier", 8)).pack(side="left")
+                     font=FONT("caption")).pack(side="left")
 
         # ── Status + payment badges (click status to cycle) ────────────────
         status  = proj.get("status", "ongoing")
@@ -579,7 +580,7 @@ class TrackerUI:
             self._refresh_list()
 
         status_lbl = tk.Label(badge_row, text=s_text, bg=BG2, fg=s_color,
-                              font=("Courier", 7, "bold"), cursor="hand2")
+                              font=FONT("badge"), cursor="hand2")
         status_lbl.pack(side="left")
         status_lbl.bind("<Button-1>", lambda e, f=_cycle_status: f())
 
@@ -601,7 +602,7 @@ class TrackerUI:
             p_text  = "💰 PAID" if paid == "paid" else "⚠ UNPAID"
             p_color = ACCENT if paid == "paid" else RED
             paid_lbl = tk.Label(badge_row, text=f"   {p_text}", bg=BG2,
-                                fg=p_color, font=("Courier", 7, "bold"),
+                                fg=p_color, font=FONT("badge"),
                                 cursor="hand2")
             paid_lbl.pack(side="left")
             paid_lbl.bind("<Button-1>", lambda e, f=_toggle_paid: f())
@@ -619,15 +620,15 @@ class TrackerUI:
             else:
                 line += "  ·  ⚠ add title keyword in Edit"
         tk.Label(left, text=line, bg=BG2, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(2, 0))
+                 font=FONT("caption")).pack(anchor="w", pady=(2, 0))
 
         tk.Label(right,
                  text=fmt_duration(db.get_project_total(proj["name"])),
                  bg=BG2, fg=TEXT,
-                 font=("Courier", 10, "bold")).pack(anchor="e")
+                 font=FONT("mono_data")).pack(anchor="e")
         tk.Label(right,
                  text=f"today {fmt_duration(db.get_today_total(proj['name']))}",
-                 bg=BG2, fg=MUTED, font=("Courier", 8)).pack(anchor="e")
+                 bg=BG2, fg=MUTED, font=FONT("mono_data")).pack(anchor="e")
 
         est_h = proj.get("estimated_hours", 0)
         if est_h and est_h > 0:
@@ -647,7 +648,7 @@ class TrackerUI:
                    f"{used_h:.1f}h of {est_h}h estimated ({pct*100:.0f}%)")
             tk.Label(bar_frame, text=lbl, bg=BG2,
                      fg=RED if over else MUTED,
-                     font=("Courier", 8)).pack(anchor="w", pady=(3, 0))
+                     font=FONT("mono_data")).pack(anchor="w", pady=(3, 0))
 
         br = tk.Frame(right, bg=BG2)
         br.pack(anchor="e", pady=(6, 0))
@@ -686,29 +687,29 @@ class TrackerUI:
                  text=("🖥️  New app detected" if _is_custom_app
                        else "📂  New project file detected"),
                  bg=BG, fg=ACCENT,
-                 font=("Courier", 11, "bold")).pack(anchor="w", padx=20, pady=(16, 2))
+                 font=FONT("heading")).pack(anchor="w", padx=20, pady=(16, 2))
         tk.Label(win, text=f"{exe}", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20)
+                 font=FONT("caption")).pack(anchor="w", padx=20)
         short = title[:60] + ("…" if len(title) > 60 else "")
         tk.Label(win, text=f'"{short}"', bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20)
+                 font=FONT("caption")).pack(anchor="w", padx=20)
         tk.Label(win,
                  text=("Track all time in this app to a project?"
                        if _is_custom_app else "Track time for this project?"),
-                 bg=BG, fg=TEXT, font=("Courier", 10)).pack(
+                 bg=BG, fg=TEXT, font=FONT("body")).pack(
                      anchor="w", padx=20, pady=(12, 4))
 
         name_var = tk.StringVar(value=suggested_name)
         e = tk.Entry(win, textvariable=name_var, bg=BG2, fg=TEXT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 11),
+                     font=FONT("body"),
                      highlightbackground=BORDER, highlightthickness=1)
         e.pack(fill="x", padx=20, ipady=6)
         e.focus_set()
         e.select_range(0, "end")
 
         _collision_lbl = tk.Label(win, text="", bg=BG, fg=AMBER,
-                                  font=("Courier", 8), wraplength=380,
+                                  font=FONT("caption"), wraplength=380,
                                   justify="left")
         _collision_lbl.pack(anchor="w", padx=20, pady=(0, 2))
 
@@ -738,22 +739,22 @@ class TrackerUI:
         _clbl_row = tk.Frame(_client_frame, bg=BG)
         _clbl_row.pack(fill="x")
         tk.Label(_clbl_row, text="CLIENT", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         tk.Label(_clbl_row, text=" *required", bg=BG, fg=AMBER,
-                 font=("Courier", 7)).pack(side="left", padx=(4, 0))
+                 font=FONT("micro")).pack(side="left", padx=(4, 0))
         _suggest_lbl = tk.Label(_clbl_row,
             text=(f"  ✦ suggested: {_suggested_client}" if _suggested_client else ""),
-            bg=BG, fg=ACCENT, font=("Courier", 7))
+            bg=BG, fg=ACCENT, font=FONT("micro"))
         _suggest_lbl.pack(side="left", padx=(8, 0))
 
         _client_row = tk.Frame(_client_frame, bg=BG)
         _client_row.pack(fill="x", pady=(3, 0))
         popup_client_var = tk.StringVar(value=_initial_client)
         _popup_cdd = tk.OptionMenu(_client_row, popup_client_var, *_popup_c_names)
-        _popup_cdd.config(bg=BG2, fg=TEXT, relief="flat", font=("Courier", 9),
+        _popup_cdd.config(bg=BG2, fg=TEXT, relief="flat", font=FONT("body"),
                           highlightbackground=AMBER, highlightthickness=1,
                           activebackground=BG3)
-        _popup_cdd["menu"].config(bg=BG2, fg=TEXT, font=("Courier", 9))
+        _popup_cdd["menu"].config(bg=BG2, fg=TEXT, font=FONT("body"))
         _popup_cdd.pack(side="left", padx=(0, 0), fill="x", expand=True, ipady=2)
 
         def _on_client_selected(*_):
@@ -781,11 +782,11 @@ class TrackerUI:
             cwin.bind("<Escape>", lambda e: cwin.destroy())
             cwin.focus_force()
             tk.Label(cwin, text="CLIENT NAME", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=18, pady=(16, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=18, pady=(16, 2))
             cn_v = tk.StringVar()
             cn_e = tk.Entry(cwin, textvariable=cn_v, bg=BG2, fg=TEXT,
                             insertbackground=TEXT, relief="flat",
-                            font=("Courier", 11),
+                            font=FONT("body"),
                             highlightbackground=BORDER, highlightthickness=1)
             cn_e.pack(fill="x", padx=18, ipady=5); cn_e.focus_set()
             def _do_add():
@@ -803,7 +804,7 @@ class TrackerUI:
             cbr = tk.Frame(cwin, bg=BG); cbr.pack(fill="x", padx=18, pady=10)
             mk_btn(cbr, "Add", _do_add, accent=True).pack(side="right")
             tk.Button(cbr, text="Cancel", command=cwin.destroy, bg=BG3, fg=MUTED,
-                      relief="flat", bd=0, font=("Courier", 10), padx=10, pady=5,
+                      relief="flat", bd=0, font=FONT("body"), padx=10, pady=5,
                       cursor="hand2").pack(side="right", padx=(0, 6))
             cwin.bind("<Return>", lambda _: _do_add())
         mk_btn(_client_row, "+ New", _popup_add_client,
@@ -915,11 +916,11 @@ class TrackerUI:
         result = {"note": ""}
         tk.Label(win, text="Add a note to this session (optional):",
                  bg=t["BG"], fg=t["TEXT"],
-                 font=("Courier", 10)).pack(anchor="w", padx=20, pady=(18, 6))
+                 font=FONT("body")).pack(anchor="w", padx=20, pady=(18, 6))
         var = tk.StringVar()
         e = tk.Entry(win, textvariable=var, bg=t["BG2"], fg=t["TEXT"],
                      insertbackground=t["TEXT"], relief="flat",
-                     font=("Courier", 11),
+                     font=FONT("body"),
                      highlightbackground=t["BORDER"], highlightthickness=1)
         e.pack(fill="x", padx=20, ipady=6)
         e.focus_set()
@@ -964,7 +965,7 @@ class TrackerUI:
                 outer = tk.Frame(tw, bg=tt["BORDER"], padx=1, pady=1)
                 outer.pack()
                 tk.Label(outer, text=text, bg=tt["BG2"], fg=tt["TEXT"],
-                         font=("Courier", 8), justify="left",
+                         font=FONT("caption"), justify="left",
                          padx=12, pady=8, wraplength=360).pack()
 
             def _hide(event=None):
@@ -991,23 +992,23 @@ class TrackerUI:
         br.pack(side="bottom", fill="x", padx=24, pady=12)
         mk_btn(br, "Save", lambda: save(), accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=win.destroy, bg=BG3, fg=MUTED,
-                  relief="flat", bd=0, font=("Courier", 10), padx=14, pady=8,
+                  relief="flat", bd=0, font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
 
         f = tk.Frame(win, bg=BG)
         f.pack(fill="both", expand=True, padx=24, pady=(12, 4))
 
         tk.Label(f, text="PROJECT NAME", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(6, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(6, 2))
         name_var = tk.StringVar(value=proj["name"] if proj else "")
         tk.Entry(f, textvariable=name_var, bg=BG2, fg=TEXT,
-                 insertbackground=TEXT, relief="flat", font=("Courier", 11),
+                 insertbackground=TEXT, relief="flat", font=FONT("body"),
                  highlightbackground=BORDER, highlightthickness=1).pack(
                      fill="x", ipady=6)
 
         # ── Client selector ──────────────────────────────────────────────────────
         tk.Label(f, text="CLIENT", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(12, 2))
         _dlg_data    = db.load_data()
         _dlg_clients = _dlg_data.get("clients", [])
 
@@ -1022,10 +1023,10 @@ class TrackerUI:
 
         _client_menu_opts = ["No Client"] + [c["name"] for c in _dlg_clients]
         _client_dd = tk.OptionMenu(_client_row, client_var, *_client_menu_opts)
-        _client_dd.config(bg=BG2, fg=TEXT, relief="flat", font=("Courier", 10),
+        _client_dd.config(bg=BG2, fg=TEXT, relief="flat", font=FONT("body"),
                           highlightbackground=BORDER, highlightthickness=1,
                           activebackground=BG3)
-        _client_dd["menu"].config(bg=BG2, fg=TEXT, font=("Courier", 10))
+        _client_dd["menu"].config(bg=BG2, fg=TEXT, font=FONT("body"))
         _client_dd.pack(side="left", fill="x", expand=True, ipady=4)
 
         def _add_new_client():
@@ -1043,11 +1044,11 @@ class TrackerUI:
             cwin.bind("<Escape>", lambda e: cwin.destroy())
             cwin.focus_force()
             tk.Label(cwin, text="CLIENT NAME", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=20, pady=(18, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=20, pady=(18, 2))
             cn_var = tk.StringVar()
             cn_e   = tk.Entry(cwin, textvariable=cn_var, bg=BG2, fg=TEXT,
                               insertbackground=TEXT, relief="flat",
-                              font=("Courier", 11),
+                              font=FONT("body"),
                               highlightbackground=BORDER, highlightthickness=1)
             cn_e.pack(fill="x", padx=20, ipady=6)
             cn_e.focus_set()
@@ -1071,7 +1072,7 @@ class TrackerUI:
             cbr.pack(fill="x", padx=20, pady=12)
             mk_btn(cbr, "Add Client", _save_client, accent=True).pack(side="right")
             tk.Button(cbr, text="Cancel", command=cwin.destroy, bg=BG3, fg=MUTED,
-                      relief="flat", bd=0, font=("Courier", 10), padx=10, pady=6,
+                      relief="flat", bd=0, font=FONT("body"), padx=10, pady=6,
                       cursor="hand2").pack(side="right", padx=(0, 8))
             cwin.bind("<Return>", lambda _: _save_client())
 
@@ -1080,7 +1081,7 @@ class TrackerUI:
 
         # ── Project status + payment ─────────────────────────────────────────
         tk.Label(f, text="STATUS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                 font=FONT("caption")).pack(anchor="w", pady=(12, 2))
 
         _status_row = tk.Frame(f, bg=BG)
         _status_row.pack(fill="x")
@@ -1095,7 +1096,7 @@ class TrackerUI:
             tk.Radiobutton(
                 _status_row, text=lbl, variable=status_var, value=val,
                 bg=BG, fg=TEXT, selectcolor=BG3, activebackground=BG,
-                font=("Courier", 9), cursor="hand2"
+                font=FONT("body"), cursor="hand2"
             ).pack(side="left", padx=(0, 14))
 
         # Payment status — only meaningful once a project is completed
@@ -1104,17 +1105,17 @@ class TrackerUI:
         _cur_paid = proj.get("payment_status", "unpaid") if proj else "unpaid"
         payment_var = tk.StringVar(value=_cur_paid)
         _payment_lbl = tk.Label(_payment_row, text="Payment:", bg=BG, fg=MUTED,
-                                font=("Courier", 9))
+                                font=FONT("caption"))
         _payment_lbl.pack(side="left", padx=(0, 8))
         _unpaid_rb = tk.Radiobutton(
             _payment_row, text="Unpaid", variable=payment_var, value="unpaid",
             bg=BG, fg=t["RED"], selectcolor=BG3, activebackground=BG,
-            font=("Courier", 9), cursor="hand2")
+            font=FONT("body"), cursor="hand2")
         _unpaid_rb.pack(side="left", padx=(0, 14))
         _paid_rb = tk.Radiobutton(
             _payment_row, text="Paid", variable=payment_var, value="paid",
             bg=BG, fg=ACCENT, selectcolor=BG3, activebackground=BG,
-            font=("Courier", 9), cursor="hand2")
+            font=FONT("body"), cursor="hand2")
         _paid_rb.pack(side="left")
 
         def _sync_payment_row(*_):
@@ -1132,9 +1133,9 @@ class TrackerUI:
         _apps_row = tk.Frame(f, bg=BG)
         _apps_row.pack(fill="x", pady=(12, 2))
         tk.Label(_apps_row, text="TRACKED APPS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         _apps_q = tk.Label(_apps_row, text=" ? ", bg=BG3, fg=MUTED,
-                           font=("Courier", 7), cursor="hand2",
+                           font=FONT("micro"), cursor="hand2",
                            relief="flat", padx=4, pady=1,
                            highlightbackground=BORDER, highlightthickness=1)
         _apps_q.pack(side="left", padx=(6, 0))
@@ -1173,7 +1174,7 @@ class TrackerUI:
                 if not self_._apps:
                     tk.Label(_chips_outer,
                              text="No apps — double-click a process below to add",
-                             bg=BG2, fg=MUTED, font=("Courier", 9),
+                             bg=BG2, fg=MUTED, font=FONT("body"),
                              pady=10).pack(anchor="w", padx=10)
                     return
                 # Canvas + inner frame so chips can reflow into rows on resize
@@ -1188,11 +1189,11 @@ class TrackerUI:
                                     highlightbackground=BORDER,
                                     highlightthickness=1)
                     tk.Label(chip, text=exe, bg=BG3, fg=TEXT,
-                             font=("Courier", 9),
+                             font=FONT("mono"),
                              padx=8, pady=4).pack(side="left")
                     tk.Button(chip, text="×", bg=BG3, fg=MUTED,
                               relief="flat", bd=0,
-                              font=("Courier", 10, "bold"),
+                              font=FONT("body_bold"),
                               cursor="hand2", padx=6, pady=4,
                               activebackground=BG3,
                               activeforeground=t["RED"],
@@ -1260,10 +1261,10 @@ class TrackerUI:
         _kw_row = tk.Frame(f, bg=BG)
         _kw_row.pack(fill="x", pady=(14, 2))
         _kw_hint = tk.Label(_kw_row, text="TITLE KEYWORDS",
-                            bg=BG, fg=AMBER, font=("Courier", 8, "bold"))
+                            bg=BG, fg=AMBER, font=FONT("body_bold"))
         _kw_hint.pack(side="left")
         _kw_q = tk.Label(_kw_row, text=" ? ", bg=BG3, fg=MUTED,
-                         font=("Courier", 7), cursor="hand2",
+                         font=FONT("micro"), cursor="hand2",
                          relief="flat", padx=4, pady=1,
                          highlightbackground=BORDER, highlightthickness=1)
         _kw_q.pack(side="left", padx=(6, 0))
@@ -1314,7 +1315,7 @@ class TrackerUI:
             value=", ".join(proj.get("title_keywords", [])) if proj else "")
         kw_entry = tk.Entry(f, textvariable=kw_var, bg=BG2, fg=TEXT,
                             insertbackground=TEXT, relief="flat",
-                            font=("Courier", 10),
+                            font=FONT("body"),
                             highlightbackground=AMBER, highlightthickness=1)
         kw_entry.pack(fill="x", ipady=6)
 
@@ -1329,43 +1330,43 @@ class TrackerUI:
             if proj and proj.get("estimated_hours") else "")
         if _show_rate:
             tk.Label(f, text="HOURLY RATE  (optional)", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                     font=FONT("caption")).pack(anchor="w", pady=(12, 2))
             rate_row = tk.Frame(f, bg=BG)
             rate_row.pack(fill="x")
             tk.Label(rate_row, text="₹", bg=BG, fg=MUTED,
-                     font=("Courier", 11)).pack(side="left", padx=(0, 4))
+                     font=FONT("caption")).pack(side="left", padx=(0, 4))
             tk.Entry(rate_row, textvariable=rate_var, width=10, bg=BG2, fg=TEXT,
-                     insertbackground=TEXT, relief="flat", font=("Courier", 11),
+                     insertbackground=TEXT, relief="flat", font=FONT("mono_data"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", ipady=6)
             tk.Label(rate_row, text="/ hr", bg=BG, fg=MUTED,
-                     font=("Courier", 9)).pack(side="left", padx=(6, 0))
+                     font=FONT("caption")).pack(side="left", padx=(6, 0))
 
             tk.Label(f, text="ESTIMATED HOURS  (optional)", bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", pady=(12, 2))
+                     font=FONT("caption")).pack(anchor="w", pady=(12, 2))
             est_row = tk.Frame(f, bg=BG)
             est_row.pack(fill="x")
             tk.Entry(est_row, textvariable=est_var, width=8, bg=BG2, fg=TEXT,
-                     insertbackground=TEXT, relief="flat", font=("Courier", 11),
+                     insertbackground=TEXT, relief="flat", font=FONT("mono_data"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", ipady=6)
             tk.Label(est_row, text="hours", bg=BG, fg=MUTED,
-                     font=("Courier", 9)).pack(side="left", padx=(6, 0))
+                     font=FONT("caption")).pack(side="left", padx=(6, 0))
 
         # Process picker
         dh = tk.Frame(f, bg=BG)
         dh.pack(fill="x", pady=(14, 4))
         tk.Label(dh, text="RUNNING PROCESSES", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         proc_status = tk.Label(dh, text="", bg=BG, fg=MUTED,
-                               font=("Courier", 8))
+                               font=FONT("body"))
         proc_status.pack(side="left", padx=8)
         lbf = tk.Frame(f, bg=BG2, highlightbackground=BORDER, highlightthickness=1)
         lbf.pack(fill="both", expand=True)
         vsb = tk.Scrollbar(lbf, orient="vertical")
         proc_lb = tk.Listbox(lbf, bg=BG2, fg=TEXT, selectbackground=BG3,
                              selectforeground=ACCENT, relief="flat",
-                             font=("Courier", 9), activestyle="none",
+                             font=FONT("mono"), activestyle="none",
                              yscrollcommand=vsb.set, exportselection=False, height=6)
         vsb.config(command=proc_lb.yview)
         vsb.pack(side="right", fill="y")
@@ -1378,7 +1379,7 @@ class TrackerUI:
 
         proc_lb.bind("<Double-Button-1>", add_proc)
         tk.Label(f, text="Double-click a process to add it to Tracked Apps",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(anchor="w", pady=(2, 0))
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(anchor="w", pady=(2, 0))
 
         def load_procs():
             proc_status.config(text="loading…")

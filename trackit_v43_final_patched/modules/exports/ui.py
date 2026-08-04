@@ -7,10 +7,11 @@ disk I/O. If this module grows a UI, extract service logic to services.py.
 import csv
 import json
 import datetime
-from tkinter import messagebox, filedialog
+from tkinter import filedialog
 
 from core.shared import database as db
 from core.shared.helpers import fmt_duration
+from core.shared.message_dialog import alert
 
 
 class ExportsService:
@@ -23,7 +24,7 @@ class ExportsService:
         if project != "All":
             sessions = [s for s in sessions if s["project"] == project]
         if not sessions:
-            messagebox.showinfo("Export", "No sessions to export.")
+            alert(self._app.root, title="Export", message="No sessions to export.")
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".csv",
@@ -40,8 +41,8 @@ class ExportsService:
                              fmt_duration(s["duration"]),
                              s.get("timestamp", ""), s.get("note", ""),
                              "yes" if s.get("auto") else "no"])
-        messagebox.showinfo("Export",
-                            f"Exported {len(sessions)} sessions:\n{path}")
+        alert(self._app.root, title="Export",
+              message=f"Exported {len(sessions)} sessions:\n{path}")
 
     def export_json(self, project: str = "All", **kwargs):
         """Export sessions to JSON."""
@@ -49,7 +50,7 @@ class ExportsService:
         if project != "All":
             sessions = [s for s in sessions if s["project"] == project]
         if not sessions:
-            messagebox.showinfo("Export", "No sessions to export.")
+            alert(self._app.root, title="Export", message="No sessions to export.")
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".json",
@@ -59,5 +60,5 @@ class ExportsService:
             return
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(sessions, fh, indent=2)
-        messagebox.showinfo("Export",
-                            f"Exported {len(sessions)} sessions:\n{path}")
+        alert(self._app.root, title="Export",
+              message=f"Exported {len(sessions)} sessions:\n{path}")

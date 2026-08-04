@@ -2,11 +2,12 @@
 import datetime
 import os
 import tkinter as tk
-from tkinter import messagebox, filedialog
+from tkinter import filedialog
 
 from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, bind_mousewheel
+from core.shared.message_dialog import alert, confirm
 
 
 class InvoicesUI:
@@ -114,25 +115,32 @@ class InvoicesUI:
                 if os.path.exists(p):
                     os.startfile(p)
                 else:
-                    messagebox.showwarning("Not found",
-                        f"Invoice file not found:\n{p}")
+                    alert(self._app.root, title="Not found",
+                          message=f"Invoice file not found:\n{p}", tone="warning")
 
             def delete_inv(idx=real_idx):
-                if not messagebox.askyesno("Delete",
-                        "Remove from history?\n(File on disk not deleted)"):
-                    return
-                ents = db.load_invoice_log()
-                ents.pop(idx)
-                db.save_invoice_log(ents)
-                bus.emit("invoice.deleted", index=idx)
-                self._refresh()
+                def _do_delete():
+                    ents = db.load_invoice_log()
+                    ents.pop(idx)
+                    db.save_invoice_log(ents)
+                    bus.emit("invoice.deleted", index=idx)
+                    self._refresh()
+
+                confirm(
+                    self._app.root,
+                    title="Delete",
+                    message="Remove from history?\n(File on disk not deleted)",
+                    confirm_label="Remove",
+                    tone="danger",
+                    on_confirm=_do_delete,
+                )
 
             def redit_inv(e=entry):
                 form = e.get("form")
                 if not form:
-                    messagebox.showinfo("Cannot Re-edit",
-                        "Saved before re-editing was supported.\n"
-                        "Use Open to view it.")
+                    alert(self._app.root, title="Cannot Re-edit",
+                          message="Saved before re-editing was supported.\n"
+                                  "Use Open to view it.")
                     return
                 inv_type = e.get("type")
                 if inv_type == "manual":
@@ -157,7 +165,7 @@ class InvoicesUI:
         """Called via event bus when History tab requests an invoice."""
         sessions = [s for s in db.load_sessions() if s["project"] == project]
         if not sessions:
-            messagebox.showinfo("Invoice", "No sessions found for this project.")
+            alert(self._app.root, title="Invoice", message="No sessions found for this project.")
             return
         data = db.load_data()
         proj_data = next(
@@ -176,14 +184,14 @@ class InvoicesUI:
         clients  = data.get("clients", [])
         client_obj = next((c for c in clients if c["name"] == client), None)
         if not client_obj:
-            messagebox.showinfo("Invoice", f'Client "{client}" not found.')
+            alert(self._app.root, title="Invoice", message=f'Client "{client}" not found.')
             return
 
         projects = [p for p in data.get("projects", [])
                     if p.get("client_id") == client_obj["id"]]
         if not projects:
-            messagebox.showinfo(
-                "Invoice", f'"{client}" has no projects linked yet.')
+            alert(self._app.root, title="Invoice",
+                  message=f'"{client}" has no projects linked yet.')
             return
 
         all_sessions = db.load_sessions()
@@ -196,9 +204,9 @@ class InvoicesUI:
                                   "rate": p.get("hourly_rate", 0)})
 
         if not proj_rows:
-            messagebox.showinfo(
-                "Invoice", f'No tracked time found for any of "{client}"\'s '
-                           "projects yet.")
+            alert(self._app.root, title="Invoice",
+                  message=f'No tracked time found for any of "{client}"\'s '
+                          "projects yet.")
             return
 
         self._show_project_selector(client, proj_rows, data)
@@ -268,9 +276,8 @@ class InvoicesUI:
         def proceed():
             chosen = [r for v, r in check_vars if v.get()]
             if not chosen:
-                messagebox.showwarning("No projects",
-                                       "Select at least one project.",
-                                       parent=sel_win)
+                alert(sel_win, title="No projects",
+                      message="Select at least one project.", tone="warning")
                 return
             sel_win.destroy()
             self._invoice_preview_client(client_name, chosen, data)
@@ -606,9 +613,8 @@ class InvoicesUI:
         def proceed():
             chosen = [s for v, s in check_vars if v.get()]
             if not chosen:
-                messagebox.showwarning("No sessions",
-                                       "Select at least one session.",
-                                       parent=sel_win)
+                alert(sel_win, title="No sessions",
+                      message="Select at least one session.", tone="warning")
                 return
             sel_win.destroy()
             self._invoice_preview(project_name, chosen, proj_data, data)
@@ -857,9 +863,9 @@ class InvoicesUI:
         data = db.load_data()
         items = form.get("items", [])
         if not items:
-            messagebox.showinfo("Cannot Re-edit",
-                "Saved before client-invoice re-editing was supported.\n"
-                "Use Open to view it.")
+            alert(self._app.root, title="Cannot Re-edit",
+                  message="Saved before client-invoice re-editing was supported.\n"
+                          "Use Open to view it.")
             return
         proj_rows = [
             {"project":         it.get("project", ""),
@@ -877,8 +883,8 @@ class InvoicesUI:
                      "note": s.get("note", "")}
                     for s in form.get("sessions", [])]
         if not sessions:
-            messagebox.showinfo("Re-edit",
-                                "No session data stored for this invoice.")
+            alert(self._app.root, title="Re-edit",
+                  message="No session data stored for this invoice.")
             return
         # Reconstruct as a simplified preview
         data = db.load_data()

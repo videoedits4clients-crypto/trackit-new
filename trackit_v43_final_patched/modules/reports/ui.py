@@ -2,13 +2,14 @@
 import datetime
 import collections
 import tkinter as tk
-from tkinter import messagebox, filedialog
+from tkinter import filedialog
 import os
 
 from core import config
 from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
+from core.shared.message_dialog import alert
 
 
 class ReportsUI:
@@ -507,7 +508,7 @@ class ReportsUI:
     def _export_pdf(self):
         sessions, start, end = self._get_sessions()
         if not sessions:
-            messagebox.showinfo("No data", "No sessions in this period.")
+            alert(self._app.root, title="No data", message="No sessions in this period.")
             return
         data     = db.load_data()
         projects = data.get("projects", [])

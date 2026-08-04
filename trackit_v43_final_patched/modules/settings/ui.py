@@ -2,12 +2,12 @@
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox
 
 from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, is_startup_enabled, set_startup, bind_mousewheel, send_toast
 from core.shared.logging import log
+from core.shared.message_dialog import alert, confirm
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError
 from core import config as _config
 from core.licensing import license as _license
@@ -324,25 +324,26 @@ class SettingsUI:
             # tracker deliberately requires a title keyword for them.
             if _window.is_browser_exe(raw):
                 if not silent:
-                    messagebox.showinfo(
-                        "Use a keyword instead",
-                        f"'{raw}' is a web browser.\n\n"
-                        "Browsers open too many windows to auto-track globally.\n"
-                        "Add it to a specific project instead (Tracker → project →\n"
-                        "Apps) together with a Title Keyword.")
+                    alert(
+                        self._app.root,
+                        title="Use a keyword instead",
+                        message=(f"'{raw}' is a web browser.\n\n"
+                                 "Browsers open too many windows to auto-track globally.\n"
+                                 "Add it to a specific project instead (Tracker → project →\n"
+                                 "Apps) together with a Title Keyword."),
+                    )
                 return False
             # Already covered by the built-in defaults (built-in list only —
             # not apps the user added earlier this session).
             if _window.is_default_tracked_exe(raw):
                 if not silent:
-                    messagebox.showinfo(
-                        "Already tracked",
-                        f"'{raw}' is already auto-tracked by default.")
+                    alert(self._app.root, title="Already tracked",
+                          message=f"'{raw}' is already auto-tracked by default.")
                 return False
             if raw in self._ta_working:
                 if not silent:
-                    messagebox.showinfo("Already added",
-                                        f"'{raw}' is already in your list.")
+                    alert(self._app.root, title="Already added",
+                          message=f"'{raw}' is already in your list.")
                 return False
             self._ta_working.append(raw)
             return True
@@ -367,10 +368,12 @@ class SettingsUI:
             _persist_and_apply()
             self._ta_editing = False
             _render()
-            messagebox.showinfo(
-                "Applied",
-                f"{len(self._ta_working)} custom app"
-                f"{'s' if len(self._ta_working) != 1 else ''} now auto-tracked.")
+            alert(
+                self._app.root,
+                title="Applied",
+                message=(f"{len(self._ta_working)} custom app"
+                         f"{'s' if len(self._ta_working) != 1 else ''} now auto-tracked."),
+            )
 
         def _cancel():
             self._ta_editing = False
@@ -577,9 +580,9 @@ class SettingsUI:
                 v = int(self._timeout_var.get())
                 assert v >= 5
                 bus.emit("settings.inactivity_timeout_changed", seconds=v)
-                messagebox.showinfo("Saved", f"Timeout set to {v}s.")
+                alert(self._app.root, title="Saved", message=f"Timeout set to {v}s.")
             except Exception:
-                messagebox.showerror("Error", "Enter a number ≥ 5.")
+                alert(self._app.root, title="Error", message="Enter a number ≥ 5.", tone="danger")
 
         mk_btn(rgt2, "Apply", apply_timeout, small=True).pack(
             side="left", padx=(6, 0))
@@ -590,9 +593,9 @@ class SettingsUI:
         self._startup_var = tk.BooleanVar(value=is_startup_enabled())
         def toggle_startup():
             if not getattr(sys, "frozen", False):
-                messagebox.showinfo("Startup",
-                    "Only works when running as TrackIt.exe.\n"
-                    "Build the exe first, then enable this.")
+                alert(self._app.root, title="Startup",
+                      message="Only works when running as TrackIt.exe.\n"
+                              "Build the exe first, then enable this.")
                 self._startup_var.set(False)
                 return
             set_startup(self._startup_var.get())
@@ -616,16 +619,21 @@ class SettingsUI:
         _na_lbl.pack(anchor="e", pady=(0, 4))
         refresh_count()
         def clear_never_ask():
-            if not messagebox.askyesno(
-                    "Clear list",
-                    "Reset suppressed list?\n\n"
-                    "TrackIt will ask again next time these projects are open."):
-                return
-            d = db.load_data()
-            d["never_ask"] = []
-            db.save_data(d)
-            bus.emit("settings.never_ask_cleared")
-            refresh_count()
+            def _do_clear():
+                d = db.load_data()
+                d["never_ask"] = []
+                db.save_data(d)
+                bus.emit("settings.never_ask_cleared")
+                refresh_count()
+
+            confirm(
+                self._app.root,
+                title="Clear list",
+                message="Reset suppressed list?\n\n"
+                        "TrackIt will ask again next time these projects are open.",
+                confirm_label="Clear List",
+                on_confirm=_do_clear,
+            )
         mk_btn(rgt4, "Clear list", clear_never_ask,
                danger=True, small=True).pack(anchor="e")
 
@@ -888,29 +896,36 @@ class SettingsUI:
                     _open_rename_dialog(cl)
 
                 def _delete(cl=c, pc=proj_count):
+                    def _do_delete():
+                        d = db.load_data()
+                        d["clients"] = [x for x in d.get("clients", [])
+                                        if x["id"] != cl["id"]]
+                        for p in d.get("projects", []):
+                            if p.get("client_id") == cl["id"]:
+                                p["client_id"] = ""
+                        db.save_data(d)
+                        _refresh_clients_list()
+                        bus.emit("client.deleted", client_id=cl["id"])
+
                     if pc > 0:
-                        if not messagebox.askyesno(
-                            "Delete client?",
+                        message = (
                             f'"{cl["name"]}" is linked to {pc} project'
                             f'{"s" if pc != 1 else ""}.\n\n'
                             "Deleting this client will NOT delete the "
                             "projects — they will simply show with no "
-                            "client assigned.\n\nContinue?"):
-                            return
+                            "client assigned.\n\nContinue?"
+                        )
                     else:
-                        if not messagebox.askyesno(
-                            "Delete client?",
-                            f'Delete "{cl["name"]}"? This cannot be undone.'):
-                            return
-                    d = db.load_data()
-                    d["clients"] = [x for x in d.get("clients", [])
-                                    if x["id"] != cl["id"]]
-                    for p in d.get("projects", []):
-                        if p.get("client_id") == cl["id"]:
-                            p["client_id"] = ""
-                    db.save_data(d)
-                    _refresh_clients_list()
-                    bus.emit("client.deleted", client_id=cl["id"])
+                        message = f'Delete "{cl["name"]}"? This cannot be undone.'
+
+                    confirm(
+                        self._app.root,
+                        title="Delete client?",
+                        message=message,
+                        confirm_label="Delete",
+                        tone="danger",
+                        on_confirm=_do_delete,
+                    )
 
                 _ghost_btn(right, "Rename", _rename).pack(
                     side="left", padx=(0, 6))
@@ -1088,18 +1103,21 @@ class SettingsUI:
             _cust_lbl.config(
                 text=f"Licensed to: {_lic.customer}" if _lic.customer else "")
 
-        from tkinter import messagebox as _mb
-
         def _prompt_restart():
             """Offer to restart the app so new modules load immediately."""
-            if _mb.askyesno(
-                    "Restart required",
-                    "The license change takes effect after restarting TrackIt.\n\n"
-                    "Restart now?",
-                    icon="question"):
+            def _do_restart():
                 import os, sys
                 # Re-launch the same process then exit the current one
                 os.execv(sys.executable, [sys.executable] + sys.argv)
+
+            confirm(
+                self._app.root,
+                title="Restart required",
+                message="The license change takes effect after restarting TrackIt.\n\n"
+                        "Restart now?",
+                confirm_label="Restart Now",
+                on_confirm=_do_restart,
+            )
 
         # ── Busy state: every LicenseManager call is a real network round
         # trip now, so it runs on a background thread (principle 7) while
@@ -1211,28 +1229,34 @@ class SettingsUI:
             _prompt_restart()
 
         def _remove():
-            if not _mb.askyesno("Remove License",
-                                "Remove license and revert to FREE edition?"):
-                return
+            def _do_remove():
+                _start_busy("Removing")
 
-            _start_busy("Removing")
+                def worker():
+                    # Best-effort: release the server-side slot first so it
+                    # doesn't stay permanently consumed, but proceed with the
+                    # local removal regardless of whether that call succeeds
+                    # -- the user asked to remove the license from THIS
+                    # device either way, and "no internet right now" shouldn't
+                    # block that.
+                    release_error = None
+                    try:
+                        self._license_manager.release()
+                    except Exception as exc:
+                        release_error = exc
+                    _lic.deactivate(_APP_DIR)
+                    self._app.root.after(0, lambda: _on_remove_done(release_error))
 
-            def worker():
-                # Best-effort: release the server-side slot first so it
-                # doesn't stay permanently consumed, but proceed with the
-                # local removal regardless of whether that call succeeds
-                # -- the user asked to remove the license from THIS
-                # device either way, and "no internet right now" shouldn't
-                # block that.
-                release_error = None
-                try:
-                    self._license_manager.release()
-                except Exception as exc:
-                    release_error = exc
-                _lic.deactivate(_APP_DIR)
-                self._app.root.after(0, lambda: _on_remove_done(release_error))
+                threading.Thread(target=worker, daemon=True).start()
 
-            threading.Thread(target=worker, daemon=True).start()
+            confirm(
+                self._app.root,
+                title="Remove License",
+                message="Remove license and revert to FREE edition?",
+                confirm_label="Remove",
+                tone="danger",
+                on_confirm=_do_remove,
+            )
 
         def _on_remove_done(release_error):
             _stop_busy()
@@ -1253,32 +1277,37 @@ class SettingsUI:
             if not _lic.is_valid:
                 _show_msg("No active license on this device.", ok=False)
                 return
-            if not _mb.askyesno(
-                    "Release This Device",
-                    "Release this device's slot on the license?\n\n"
-                    "Your license key stays saved on this computer, but this "
-                    "device will give up its slot so another device can "
-                    "activate. This device will reconnect and reclaim a slot "
-                    "automatically next time it's back online."):
-                return
 
-            _start_busy("Releasing")
+            def _do_release():
+                _start_busy("Releasing")
 
-            def worker():
-                try:
-                    self._license_manager.release()
-                except Exception as exc:
-                    # Same fix as _activate()'s worker: capture into a
-                    # stable variable before the except block exits and
-                    # auto-clears `exc`, or the deferred root.after()
-                    # callback would silently see None and report a
-                    # release that actually failed as a success.
-                    error = exc
-                    self._app.root.after(0, lambda: _on_release_device_done(error))
-                else:
-                    self._app.root.after(0, lambda: _on_release_device_done(None))
+                def worker():
+                    try:
+                        self._license_manager.release()
+                    except Exception as exc:
+                        # Same fix as _activate()'s worker: capture into a
+                        # stable variable before the except block exits and
+                        # auto-clears `exc`, or the deferred root.after()
+                        # callback would silently see None and report a
+                        # release that actually failed as a success.
+                        error = exc
+                        self._app.root.after(0, lambda: _on_release_device_done(error))
+                    else:
+                        self._app.root.after(0, lambda: _on_release_device_done(None))
 
-            threading.Thread(target=worker, daemon=True).start()
+                threading.Thread(target=worker, daemon=True).start()
+
+            confirm(
+                self._app.root,
+                title="Release This Device",
+                message="Release this device's slot on the license?\n\n"
+                        "Your license key stays saved on this computer, but this "
+                        "device will give up its slot so another device can "
+                        "activate. This device will reconnect and reclaim a slot "
+                        "automatically next time it's back online.",
+                confirm_label="Release",
+                on_confirm=_do_release,
+            )
 
         def _on_release_device_done(error):
             _stop_busy()

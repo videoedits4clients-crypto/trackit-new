@@ -10,6 +10,7 @@ from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
 from core.shared.message_dialog import alert
+from core.shared.theme import FONT
 
 
 class ReportsUI:
@@ -36,13 +37,13 @@ class ReportsUI:
         top = tk.Frame(f, bg=BG)
         top.pack(fill="x", padx=24, pady=(16, 2))
         tk.Label(top, text="REPORTS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
         self._rep_mode = tk.StringVar(value="week")
         for label, val in (("This week", "week"), ("This month", "month"),
                            ("Last month", "lastmonth"), ("All time", "all")):
             tk.Radiobutton(top, text=label, variable=self._rep_mode, value=val,
                            bg=BG, fg=MUTED, selectcolor=BG, activebackground=BG,
-                           activeforeground=ACCENT, font=("Courier", 8),
+                           activeforeground=ACCENT, font=FONT("body"),
                            cursor="hand2",
                            command=self._refresh).pack(side="left", padx=(0, 10))
         # Row 2: view toggle (left) + Export PDF (right) — separate row prevents clipping
@@ -52,7 +53,7 @@ class ReportsUI:
         for vlbl, vval in (("By Project", "project"), ("By Client", "client")):
             tk.Radiobutton(btn_row, text=vlbl, variable=self._rep_view, value=vval,
                            bg=BG, fg=MUTED, selectcolor=BG, activebackground=BG,
-                           activeforeground=ACCENT, font=("Courier", 8),
+                           activeforeground=ACCENT, font=FONT("body"),
                            cursor="hand2",
                            command=self._refresh).pack(side="left", padx=(0, 10))
         mk_btn(btn_row, "Export PDF", self._export_pdf, small=True).pack(side="right")
@@ -150,7 +151,7 @@ class ReportsUI:
 
         if not sessions:
             tk.Label(self._rep_frame, text="No sessions in this period.",
-                     bg=BG, fg=MUTED, font=("Courier", 10)).pack(pady=30)
+                     bg=BG, fg=MUTED, font=FONT("body")).pack(pady=30)
             return
 
         # Route to client view
@@ -201,18 +202,18 @@ class ReportsUI:
             col = tk.Frame(cols, bg=BG2)
             col.pack(side="left", expand=True)
             tk.Label(col, text=value, bg=BG2, fg=ACCENT,
-                     font=("Courier", 14, "bold")).pack()
+                     font=FONT("mono_data_lg")).pack()
             tk.Label(col, text=label, bg=BG2, fg=MUTED,
-                     font=("Courier", 7)).pack()
+                     font=FONT("micro")).pack()
             if label == "TOTAL TIME" and _delta_text:
                 tk.Label(col, text=_delta_text, bg=BG2, fg=_delta_color,
-                         font=("Courier", 7, "bold")).pack(pady=(2, 0))
+                         font=FONT("badge")).pack(pady=(2, 0))
 
         # Hours per project bars
         tk.Label(self._rep_frame, text="HOURS PER PROJECT", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=24, pady=(16, 2))
+                 font=FONT("caption")).pack(anchor="w", padx=24, pady=(16, 2))
         tk.Label(self._rep_frame, text="Click a project to view its sessions",
-                 bg=BG, fg=MUTED, font=("Courier", 7)).pack(
+                 bg=BG, fg=MUTED, font=FONT("micro")).pack(
                      anchor="w", padx=24, pady=(0, 6))
         proj_secs = collections.Counter()
         proj_earn = collections.defaultdict(float)
@@ -242,15 +243,15 @@ class ReportsUI:
             hdr = tk.Frame(row, bg=BG, cursor="hand2")
             hdr.pack(fill="x")
             name_lbl = tk.Label(hdr, text=pname, bg=BG, fg=TEXT,
-                     font=("Courier", 9, "bold"), anchor="w", cursor="hand2")
+                     font=FONT("body_bold"), anchor="w", cursor="hand2")
             name_lbl.pack(side="left")
             cname = proj_to_cname.get(pname, "")
             if cname:
                 tk.Label(hdr, text=f"  ·  {cname}", bg=BG, fg=ACCENT,
-                         font=("Courier", 8), cursor="hand2").pack(side="left")
+                         font=FONT("caption"), cursor="hand2").pack(side="left")
             earn_s = f"  ·  ₹ {proj_earn[pname]:,.0f}" if proj_earn.get(pname) else ""
             tk.Label(hdr, text=fmt_duration(secs) + earn_s,
-                     bg=BG, fg=MUTED, font=("Courier", 8),
+                     bg=BG, fg=MUTED, font=FONT("mono_data"),
                      anchor="e", cursor="hand2").pack(side="right")
             # Line 2: full-width proportional bar
             bar_bg = tk.Frame(row, bg=BG3, height=8, cursor="hand2")
@@ -277,7 +278,7 @@ class ReportsUI:
 
         # Heatmap
         tk.Label(self._rep_frame, text="DAILY ACTIVITY",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=24, pady=(18, 6))
         day_secs: dict[str, int] = collections.defaultdict(int)
         for s in sessions:
@@ -295,13 +296,13 @@ class ReportsUI:
             tk.Label(hdr_row, text="", bg=BG, width=6).pack(side="left")
             for dn in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
                 tk.Label(hdr_row, text=dn, bg=BG, fg=MUTED,
-                         font=("Courier", 7), width=5).pack(side="left")
+                         font=FONT("mono"), width=5).pack(side="left")
             cur = d_start
             while cur <= d_end:
                 week_row = tk.Frame(heat_frame, bg=BG)
                 week_row.pack(fill="x", pady=1)
                 tk.Label(week_row, text=cur.strftime("%d %b"),
-                         bg=BG, fg=MUTED, font=("Courier", 7), width=6).pack(side="left")
+                         bg=BG, fg=MUTED, font=FONT("mono"), width=6).pack(side="left")
                 for _ in range(7):
                     ds   = cur.isoformat()
                     secs = day_secs.get(ds, 0)
@@ -331,7 +332,7 @@ class ReportsUI:
 
         # Day of week bars
         tk.Label(self._rep_frame, text="SESSIONS BY DAY OF WEEK",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=24, pady=(16, 6))
         dow_secs = [0] * 7
         for s in sessions:
@@ -351,9 +352,9 @@ class ReportsUI:
             tk.Frame(col, bg=BG, height=60 - bar_h).pack()
             tk.Frame(col, bg=ACCENT, width=24, height=max(bar_h, 2)).pack()
             tk.Label(col, text=dn, bg=BG, fg=MUTED,
-                     font=("Courier", 7)).pack()
+                     font=FONT("micro")).pack()
             tk.Label(col, text=fmt_duration(secs) if secs else "",
-                     bg=BG, fg=MUTED, font=("Courier", 6)).pack()
+                     bg=BG, fg=MUTED, font=FONT("mono_data")).pack()
         # Rebind scroll over all newly created content
         try: self._rep_propagate(self._rep_frame)
         except Exception: pass
@@ -414,9 +415,9 @@ class ReportsUI:
             col = tk.Frame(cols, bg=BG2)
             col.pack(side="left", expand=True)
             tk.Label(col, text=value, bg=BG2, fg=ACCENT,
-                     font=("Courier", 14, "bold")).pack()
+                     font=FONT("mono_data_lg")).pack()
             tk.Label(col, text=label, bg=BG2, fg=MUTED,
-                     font=("Courier", 7)).pack()
+                     font=FONT("micro")).pack()
 
         # One card per client, sorted by total time descending
         for cname, cinfo in sorted(client_data.items(),
@@ -433,7 +434,7 @@ class ReportsUI:
             hl = tk.Frame(hdr_inner, bg=BG2)
             hl.pack(side="left", fill="x", expand=True)
             tk.Label(hl, text=cname, bg=BG2, fg=TEXT,
-                     font=("Courier", 11, "bold")).pack(anchor="w")
+                     font=FONT("subheading")).pack(anchor="w")
             bar_bg = tk.Frame(hl, bg=BG3, height=6)
             bar_bg.pack(fill="x", pady=(4, 0))
             bar_bg.update_idletasks()
@@ -444,13 +445,13 @@ class ReportsUI:
             hr.pack(side="right", anchor="n", padx=(12, 0))
             tk.Label(hr, text=fmt_duration(cinfo["secs"]),
                      bg=BG2, fg=ACCENT,
-                     font=("Courier", 13, "bold")).pack(anchor="e")
+                     font=FONT("mono_data_lg")).pack(anchor="e")
             tk.Label(hr, text=f"{pct_of_all}% of total",
-                     bg=BG2, fg=MUTED, font=("Courier", 7)).pack(anchor="e")
+                     bg=BG2, fg=MUTED, font=FONT("micro")).pack(anchor="e")
             if cinfo["earn"]:
                 tk.Label(hr, text=f"₹ {cinfo['earn']:,.0f}",
                          bg=BG2, fg=t["AMBER"],
-                         font=("Courier", 9)).pack(anchor="e")
+                         font=FONT("mono_data")).pack(anchor="e")
 
             # Project breakdown under this client
             proj_frame = tk.Frame(self._rep_frame, bg=BG,
@@ -464,12 +465,12 @@ class ReportsUI:
                 phdr = tk.Frame(prow, bg=BG)
                 phdr.pack(fill="x")
                 pname_lbl = tk.Label(phdr, text=pname, bg=BG, fg=TEXT,
-                                     font=("Courier", 9), anchor="w")
+                                     font=FONT("body"), anchor="w")
                 pname_lbl.pack(side="left")
                 pearn = cinfo["proj_earn"].get(pname, 0)
                 pearn_s = f"  ·  ₹ {pearn:,.0f}" if pearn else ""
                 tk.Label(phdr, text=fmt_duration(psecs) + pearn_s,
-                         bg=BG, fg=MUTED, font=("Courier", 8),
+                         bg=BG, fg=MUTED, font=FONT("mono_data"),
                          anchor="e").pack(side="right")
                 pbar_bg = tk.Frame(prow, bg=BG3, height=5)
                 pbar_bg.pack(fill="x", pady=(2, 4))
@@ -497,7 +498,7 @@ class ReportsUI:
         y = widget.winfo_rooty() - 24
         self._heat_tip.wm_geometry(f"+{x}+{y}")
         tk.Label(self._heat_tip, text=text, bg=t["AMBER"], fg=t["BG"],
-                 font=("Courier", 8), padx=6, pady=3).pack()
+                 font=FONT("body"), padx=6, pady=3).pack()
 
     def _hide_tip(self):
         if self._heat_tip:

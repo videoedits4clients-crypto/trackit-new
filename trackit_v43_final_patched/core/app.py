@@ -259,22 +259,22 @@ class TrackItApp:
         self._hdr_frame = tk.Frame(self.root, bg=BG)
         self._hdr_frame.pack(fill="x", padx=24, pady=(18, 0))
         self._track_lbl = tk.Label(self._hdr_frame, text="TRACK", bg=BG, fg=ACCENT,
-                 font=("Courier", 20, "bold"))
+                 font=theme.FONT("display"))
         self._track_lbl.pack(side="left")
         self._it_lbl = tk.Label(self._hdr_frame, text="IT", bg=BG, fg=TEXT,
-                 font=("Courier", 20, "bold"))
+                 font=theme.FONT("display"))
         self._it_lbl.pack(side="left")
         ver = config.build_version()
         self._ver_lbl = tk.Label(self._hdr_frame, text=f" v{ver}", bg=BG, fg=MUTED,
-                 font=("Courier", 10))
+                 font=theme.FONT("body"))
         self._ver_lbl.pack(side="left", pady=(6, 0))
 
         self._status_dot = tk.Label(self._hdr_frame, text="●", bg=BG, fg=MUTED,
-                                    font=("Courier", 13))
+                                    font=theme.FONT("subheading"))
         self._status_dot.pack(side="right")
 
         self._auto_badge = tk.Label(self._hdr_frame, text="AUTO", bg=ACCENT, fg=BG,
-                                    font=("Courier", 7, "bold"), padx=4, pady=1,
+                                    font=theme.FONT("badge"), padx=4, pady=1,
                                     cursor="hand2")
         self._auto_badge.pack(side="right", padx=(0, 6))
         self._auto_badge.bind("<Button-1>",
@@ -283,7 +283,7 @@ class TrackItApp:
         self._theme_btn = tk.Label(
             self._hdr_frame,
             text="  ☀ LIGHT  " if theme.name() == "dark" else "  ☾ DARK  ",
-            bg=BG3, fg=TEXT, font=("Courier", 8, "bold"), cursor="hand2",
+            bg=BG3, fg=TEXT, font=theme.FONT("button_sm"), cursor="hand2",
             padx=2, pady=2,
             highlightbackground=t["BORDER"], highlightthickness=1)
         self._theme_btn.pack(side="right", padx=(0, 8))
@@ -314,7 +314,7 @@ class TrackItApp:
             self._tab_row, text=display_name,
             command=lambda n=tab_id: self._switch_tab(n),
             bg=t["BG2"], fg=t["MUTED"], relief="flat", bd=0,
-            font=("Courier", 9, "bold"), padx=18, pady=8,
+            font=theme.FONT("button_sm"), padx=18, pady=8,
             cursor="hand2", activebackground=t["BG3"],
             activeforeground=t["TEXT"])
         b.pack(side="left")

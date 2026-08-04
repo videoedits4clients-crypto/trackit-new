@@ -8,6 +8,7 @@ from core.shared.events import bus
 from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, fmt_duration, bind_mousewheel
 from core.shared.message_dialog import alert, confirm
+from core.shared.theme import FONT
 
 
 class InvoicesUI:
@@ -33,7 +34,7 @@ class InvoicesUI:
         top = tk.Frame(f, bg=BG)
         top.pack(fill="x", padx=24, pady=(18, 8))
         tk.Label(top, text="INVOICE HISTORY", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         lc = tk.Frame(f, bg=BG)
         lc.pack(fill="both", expand=True, padx=24, pady=(0, 8))
@@ -86,7 +87,7 @@ class InvoicesUI:
         if not entries:
             tk.Label(self._inv_frame,
                      text="No invoices saved yet.\nGenerate one from the History tab.",
-                     bg=BG, fg=MUTED, font=("Courier", 10),
+                     bg=BG, fg=MUTED, font=FONT("body"),
                      justify="center").pack(pady=30)
             return
         for i, entry in enumerate(reversed(entries)):
@@ -98,14 +99,14 @@ class InvoicesUI:
             left = tk.Frame(inner, bg=BG2)
             left.pack(side="left", fill="x", expand=True)
             tk.Label(left, text=entry.get("project", "Manual Invoice"),
-                     bg=BG2, fg=TEXT, font=("Courier", 10, "bold")).pack(anchor="w")
+                     bg=BG2, fg=TEXT, font=FONT("body_bold")).pack(anchor="w")
             client = entry.get("client", "")
             amount = entry.get("amount", "")
             meta   = f"{entry.get('date', '')}"
             if client: meta += f"  ·  {client}"
             if amount: meta += f"  ·  {amount}"
             tk.Label(left, text=meta, bg=BG2, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", pady=(2, 0))
+                     font=FONT("mono_data")).pack(anchor="w", pady=(2, 0))
             path  = entry.get("path", "")
             right = tk.Frame(inner, bg=BG2)
             right.pack(side="right", anchor="n")
@@ -227,7 +228,7 @@ class InvoicesUI:
         sel_win.bind("<Escape>", lambda e: sel_win.destroy())
 
         tk.Label(sel_win, text=f"PROJECTS FOR  {client_name.upper()}",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(14, 6))
 
         lf = tk.Frame(sel_win, bg=BG)
@@ -255,10 +256,10 @@ class InvoicesUI:
                            selectcolor=BG3, activebackground=BG2,
                            relief="flat", bd=0).pack(side="left", padx=(8, 4))
             tk.Label(row, text=row_data["project"], bg=BG2, fg=TEXT,
-                     font=("Courier", 9, "bold"), anchor="w").pack(
+                     font=FONT("body_bold"), anchor="w").pack(
                          side="left", fill="x", expand=True, padx=(4, 8), pady=8)
             tk.Label(row, text=fmt_duration(row_data["seconds"]),
-                     bg=BG2, fg=ACCENT, font=("Courier", 9, "bold"),
+                     bg=BG2, fg=ACCENT, font=FONT("mono_data"),
                      width=12).pack(side="right", padx=(0, 8))
 
         sel_row = tk.Frame(sel_win, bg=BG)
@@ -284,7 +285,7 @@ class InvoicesUI:
 
         mk_btn(br, "Preview Invoice →", proceed, accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=sel_win.destroy, bg=BG3, fg=MUTED,
-                  relief="flat", bd=0, font=("Courier", 10), padx=14, pady=8,
+                  relief="flat", bd=0, font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
 
     def _invoice_preview_client(self, client_name, proj_rows, data, prefill=None):
@@ -318,7 +319,7 @@ class InvoicesUI:
         br = tk.Frame(win, bg=BG)
         br.pack(side="bottom", fill="x", padx=20, pady=10)
         tk.Label(win, text="INVOICE PREVIEW  —  edit any field before saving",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(12, 6))
 
         container = tk.Frame(win, bg=BG)
@@ -335,17 +336,18 @@ class InvoicesUI:
                lambda e: cf.configure(scrollregion=cf.bbox("all")))
         bind_mousewheel(cf)
 
-        def field(label, value):
+        def field(label, value, mono=False):
             tk.Label(f, text=label, bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=20, pady=(8, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=20, pady=(8, 2))
             var = tk.StringVar(value=value)
             tk.Entry(f, textvariable=var, bg=BG2, fg=TEXT,
-                     insertbackground=TEXT, relief="flat", font=("Courier", 10),
+                     insertbackground=TEXT, relief="flat",
+                     font=FONT("mono") if mono else FONT("body"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          fill="x", padx=20, ipady=5)
             return var
 
-        v_inv_num      = field("Invoice Number", pf.get("inv_num", inv_num))
+        v_inv_num      = field("Invoice Number", pf.get("inv_num", inv_num), mono=True)
         v_date         = field("Date", pf.get("date", today_s))
         v_your_name    = field("From — Name / Business",
                                pf.get("your_name", inv_det.get("your_name", "")))
@@ -356,14 +358,14 @@ class InvoicesUI:
         v_client       = field("Client Name", pf.get("client", client_name))
         v_client_email = field("Client Email (optional)", pf.get("client_email", ""))
         tk.Label(f, text="CLIENT INFO  (address, GST, notes — optional)",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(8, 2))
         ci_frame = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
         ci_frame.pack(fill="x", padx=20)
         client_info_text = tk.Text(ci_frame, bg=BG2, fg=TEXT,
                                    insertbackground=TEXT, relief="flat",
-                                   font=("Courier", 9), height=4, wrap="word")
+                                   font=FONT("body"), height=4, wrap="word")
         client_info_text.pack(fill="x", padx=4, pady=4)
         if pf.get("client_info"):
             client_info_text.insert("1.0", pf["client_info"])
@@ -379,12 +381,12 @@ class InvoicesUI:
         tk.Checkbutton(f, text="Show \"Time Tracked\" column on invoice",
                        variable=show_hours_var, bg=BG, fg=TEXT,
                        selectcolor=BG3, activebackground=BG,
-                       font=("Courier", 9), cursor="hand2").pack(
+                       font=FONT("body"), cursor="hand2").pack(
                            anchor="w", padx=20, pady=(10, 0))
 
         # ── Per-project line items ────────────────────────────────────────
         tk.Label(f, text=f"PROJECTS  ({len(proj_rows)} included)",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(14, 4))
 
         item_vars = []   # (row_data, name_var, rate_var, amount_var)
@@ -398,26 +400,26 @@ class InvoicesUI:
             name_var = tk.StringVar(value=row_data["project"])
             tk.Entry(top_row, textvariable=name_var, bg=BG2, fg=TEXT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 9, "bold"), bd=0).pack(
+                     font=FONT("body_bold"), bd=0).pack(
                          side="left", fill="x", expand=True)
             tk.Label(top_row, text=fmt_duration(row_data["seconds"]),
-                     bg=BG2, fg=ACCENT, font=("Courier", 9, "bold")).pack(
+                     bg=BG2, fg=ACCENT, font=FONT("mono_data")).pack(
                          side="right")
 
             bottom_row = tk.Frame(row, bg=BG2)
             bottom_row.pack(fill="x", padx=8, pady=(0, 6))
             tk.Label(bottom_row, text="Rate ₹", bg=BG2, fg=MUTED,
-                     font=("Courier", 8)).pack(side="left")
+                     font=FONT("caption")).pack(side="left")
             rate_var = tk.StringVar(
                 value=str(int(row_data["rate"])) if row_data["rate"] else "")
             rate_entry = tk.Entry(bottom_row, textvariable=rate_var, width=8,
                                   bg=BG3, fg=TEXT, insertbackground=TEXT,
-                                  relief="flat", font=("Courier", 9),
+                                  relief="flat", font=FONT("mono_data"),
                                   highlightbackground=BORDER,
                                   highlightthickness=1)
             rate_entry.pack(side="left", padx=(4, 12), ipady=2)
             tk.Label(bottom_row, text="/hr  →  ₹", bg=BG2, fg=MUTED,
-                     font=("Courier", 8)).pack(side="left")
+                     font=FONT("caption")).pack(side="left")
             # On re-edit, use the exact amount that was saved before —
             # don't silently recompute it (the user may have manually
             # overridden it away from rate × hours the first time).
@@ -430,7 +432,7 @@ class InvoicesUI:
                     value=f"{default_amt:,.0f}" if default_amt else "")
             amt_entry = tk.Entry(bottom_row, textvariable=amount_var, width=10,
                                  bg=BG3, fg=ACCENT, insertbackground=TEXT,
-                                 relief="flat", font=("Courier", 9, "bold"),
+                                 relief="flat", font=FONT("mono_data"),
                                  highlightbackground=BORDER,
                                  highlightthickness=1)
             amt_entry.pack(side="left", padx=(4, 0), ipady=2)
@@ -459,7 +461,7 @@ class InvoicesUI:
                            highlightthickness=1)
         tot_row.pack(fill="x", padx=20, pady=(10, 16))
         tk.Label(tot_row, text="TOTAL DUE  ₹", bg=BG3, fg=TEXT,
-                 font=("Courier", 10, "bold")).pack(
+                 font=FONT("body_bold")).pack(
                      side="left", padx=(12, 6), pady=10)
         if pf.get("total"):
             v_total = tk.StringVar(value=pf["total"])
@@ -470,11 +472,11 @@ class InvoicesUI:
                 value=f"{default_total:,.0f}" if default_total else "")
         tk.Entry(tot_row, textvariable=v_total, bg=BG3, fg=ACCENT,
                  insertbackground=ACCENT, relief="flat",
-                 font=("Courier", 14, "bold"), width=14,
+                 font=FONT("mono_data_lg"), width=14,
                  highlightbackground=ACCENT, highlightthickness=0).pack(
                      side="left", ipady=6)
         tk.Label(tot_row, text="  (edit to override)", bg=BG3, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         def save_invoice():
             _ci_raw = client_info_text.get("1.0", "end").strip()
@@ -553,7 +555,7 @@ class InvoicesUI:
 
         mk_btn(br, "Save Invoice", save_invoice, accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=win.destroy, bg=BG3, fg=MUTED,
-                  relief="flat", bd=0, font=("Courier", 10), padx=14, pady=8,
+                  relief="flat", bd=0, font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
 
     def _show_session_selector(self, project_name, sessions, proj_data, data):
@@ -568,7 +570,7 @@ class InvoicesUI:
         sel_win.resizable(True, True)
         sel_win.grab_set()
         tk.Label(sel_win, text="SELECT SESSIONS TO INCLUDE",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(14, 6))
         lf = tk.Frame(sel_win, bg=BG)
         lf.pack(fill="both", expand=True, padx=20, pady=(0, 8))
@@ -594,12 +596,12 @@ class InvoicesUI:
                            selectcolor=BG3, activebackground=BG2,
                            relief="flat", bd=0).pack(side="left", padx=(8, 4))
             tk.Label(row, text=s["date"], bg=BG2, fg=MUTED,
-                     font=("Courier", 8), width=12).pack(side="left")
+                     font=FONT("mono"), width=12).pack(side="left")
             tk.Label(row, text=fmt_duration(s["duration"]), bg=BG2, fg=ACCENT,
-                     font=("Courier", 9, "bold"), width=12).pack(side="left")
+                     font=FONT("mono_data"), width=12).pack(side="left")
             note = s.get("note", "")[:40]
             tk.Label(row, text=note, bg=BG2, fg=MUTED,
-                     font=("Courier", 8)).pack(side="left", padx=(4, 8))
+                     font=FONT("caption")).pack(side="left", padx=(4, 8))
         sel_row = tk.Frame(sel_win, bg=BG)
         sel_row.pack(fill="x", padx=20, pady=(0, 4))
         mk_btn(sel_row, "Select All",
@@ -620,7 +622,7 @@ class InvoicesUI:
             self._invoice_preview(project_name, chosen, proj_data, data)
         mk_btn(br, "Preview Invoice →", proceed, accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=sel_win.destroy, bg=BG3, fg=MUTED,
-                  relief="flat", bd=0, font=("Courier", 10), padx=14, pady=8,
+                  relief="flat", bd=0, font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
 
     def _invoice_preview(self, project_name, sessions, proj_data, data):
@@ -645,7 +647,7 @@ class InvoicesUI:
         br = tk.Frame(win, bg=BG)
         br.pack(side="bottom", fill="x", padx=20, pady=10)
         tk.Label(win, text="INVOICE PREVIEW  —  edit any field before saving",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(12, 6))
 
         container = tk.Frame(win, bg=BG)
@@ -662,17 +664,18 @@ class InvoicesUI:
                lambda e: cf.configure(scrollregion=cf.bbox("all")))
         bind_mousewheel(cf)  # dialog canvas
 
-        def field(label, value):
+        def field(label, value, mono=False):
             tk.Label(f, text=label, bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(anchor="w", padx=20, pady=(8, 2))
+                     font=FONT("caption")).pack(anchor="w", padx=20, pady=(8, 2))
             var = tk.StringVar(value=value)
             tk.Entry(f, textvariable=var, bg=BG2, fg=TEXT,
-                     insertbackground=TEXT, relief="flat", font=("Courier", 10),
+                     insertbackground=TEXT, relief="flat",
+                     font=FONT("mono") if mono else FONT("body"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          fill="x", padx=20, ipady=5)
             return var
 
-        v_inv_num      = field("Invoice Number", inv_num)
+        v_inv_num      = field("Invoice Number", inv_num, mono=True)
         v_date         = field("Date", today_s)
         v_your_name    = field("From — Name / Business", inv_det.get("your_name", ""))
         v_your_email   = field("Your Email",             inv_det.get("your_email", ""))
@@ -685,34 +688,34 @@ class InvoicesUI:
         v_client       = field("Client Name", _default_client)
         v_client_email = field("Client Email (optional)", "")
         tk.Label(f, text="CLIENT INFO  (address, GST, notes — optional)",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(8, 2))
         ci_frame = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
         ci_frame.pack(fill="x", padx=20)
         client_info_text = tk.Text(ci_frame, bg=BG2, fg=TEXT,
                                    insertbackground=TEXT, relief="flat",
-                                   font=("Courier", 9), height=4, wrap="word")
+                                   font=FONT("body"), height=4, wrap="word")
         client_info_text.pack(fill="x", padx=4, pady=4)
         v_project = field("Project", project_name)
         v_notes   = field("Payment Terms",       inv_det.get("invoice_terms", ""))
         v_bank    = field("Bank / UPI Details",  inv_det.get("bank_details", ""))
 
         tk.Label(f, text="RATE (₹/hr)", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20, pady=(10, 2))
+                 font=FONT("caption")).pack(anchor="w", padx=20, pady=(10, 2))
         rate_row = tk.Frame(f, bg=BG)
         rate_row.pack(fill="x", padx=20, pady=(0, 4))
         v_rate = tk.StringVar(value=str(int(rate)) if rate else "")
         tk.Entry(rate_row, textvariable=v_rate, width=10, bg=BG2, fg=TEXT,
-                 insertbackground=TEXT, relief="flat", font=("Courier", 11),
+                 insertbackground=TEXT, relief="flat", font=FONT("mono_data"),
                  highlightbackground=BORDER, highlightthickness=1).pack(
                      side="left", ipady=5)
         tk.Label(rate_row, text=" / hr", bg=BG, fg=MUTED,
-                 font=("Courier", 9)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         # Options
         tk.Label(f, text="OPTIONS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20, pady=(14, 6))
+                 font=FONT("caption")).pack(anchor="w", padx=20, pady=(14, 6))
         opt_card = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
         opt_card.pack(fill="x", padx=20, pady=(0, 8))
@@ -726,18 +729,18 @@ class InvoicesUI:
         tk.Checkbutton(opt_card, text="Show session breakdown in invoice",
                        variable=show_sessions_var, bg=BG2, fg=TEXT,
                        selectcolor=BG3, activebackground=BG2,
-                       font=("Courier", 9), cursor="hand2",
+                       font=FONT("body"), cursor="hand2",
                        command=_on_toggle).pack(anchor="w", padx=12, pady=(8, 2))
         dur_chk = tk.Checkbutton(opt_card,
                        text="    ↳  Include duration column",
                        variable=show_duration_var, bg=BG2, fg=MUTED,
                        selectcolor=BG3, activebackground=BG2,
-                       font=("Courier", 8), cursor="hand2")
+                       font=FONT("caption"), cursor="hand2")
         dur_chk.pack(anchor="w", padx=12, pady=(0, 8))
 
         # Session rows
         tk.Label(f, text="SESSIONS", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20, pady=(4, 4))
+                 font=FONT("caption")).pack(anchor="w", padx=20, pady=(4, 4))
         session_vars = []
         default_rate = rate or 0
         for s in sessions:
@@ -745,25 +748,25 @@ class InvoicesUI:
                            highlightthickness=1)
             row.pack(fill="x", padx=20, pady=2)
             tk.Label(row, text=s["date"], bg=BG2, fg=MUTED,
-                     font=("Courier", 8), width=11).pack(
+                     font=FONT("mono"), width=11).pack(
                          side="left", padx=(8, 4), pady=6)
             tk.Label(row, text=fmt_duration(s["duration"]), bg=BG2, fg=MUTED,
-                     font=("Courier", 8), width=11).pack(side="left")
+                     font=FONT("mono_data"), width=11).pack(side="left")
             nv = tk.StringVar(value=s.get("note", "") or project_name)
             tk.Entry(row, textvariable=nv, bg=BG3, fg=MUTED,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 8)).pack(
+                     font=FONT("body")).pack(
                          side="left", fill="x", expand=True, padx=(8, 8))
             default_amt = (f"{(s['duration']/3600)*default_rate:,.0f}"
                            if default_rate else "")
             av = tk.StringVar(value=default_amt)
             tk.Entry(row, textvariable=av, width=9, bg=BG3, fg=ACCENT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 9, "bold"),
+                     font=FONT("mono_data"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", padx=(0, 4), ipady=3)
             tk.Label(row, text="₹", bg=BG2, fg=MUTED,
-                     font=("Courier", 8)).pack(side="right", padx=(0, 8))
+                     font=FONT("caption")).pack(side="right", padx=(0, 8))
             session_vars.append((s, nv, av))
 
         def recalculate(*_):
@@ -782,7 +785,7 @@ class InvoicesUI:
                            highlightthickness=1)
         tot_row.pack(fill="x", padx=20, pady=(6, 16))
         tk.Label(tot_row, text="TOTAL DUE  ₹", bg=BG3, fg=TEXT,
-                 font=("Courier", 10, "bold")).pack(
+                 font=FONT("body_bold")).pack(
                      side="left", padx=(12, 6), pady=10)
         default_total = (sum((s["duration"]/3600)*default_rate for s in sessions)
                          if default_rate else 0)
@@ -790,11 +793,11 @@ class InvoicesUI:
             value=f"{default_total:,.0f}" if default_total else "")
         tk.Entry(tot_row, textvariable=v_total, bg=BG3, fg=ACCENT,
                  insertbackground=ACCENT, relief="flat",
-                 font=("Courier", 14, "bold"), width=14,
+                 font=FONT("mono_data_lg"), width=14,
                  highlightbackground=ACCENT, highlightthickness=0).pack(
                      side="left", ipady=6)
         tk.Label(tot_row, text="  (edit to override)", bg=BG3, fg=MUTED,
-                 font=("Courier", 8)).pack(side="left")
+                 font=FONT("caption")).pack(side="left")
 
         def save_invoice():
             show_s = show_sessions_var.get()
@@ -852,7 +855,7 @@ class InvoicesUI:
         mk_btn(br, "Save & Open Invoice", save_invoice, accent=True).pack(side="right")
         tk.Button(br, text="Cancel", command=win.destroy,
                   bg=t["BG3"], fg=MUTED, relief="flat", bd=0,
-                  font=("Courier", 10), padx=14, pady=8,
+                  font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))
 
     def _reopen_client_invoice(self, form):
@@ -911,7 +914,7 @@ class InvoicesUI:
         win.geometry("560x680")
         win.resizable(True, True)
         tk.Label(win, text="MANUAL INVOICE", bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20, pady=(14, 8))
+                 font=FONT("caption")).pack(anchor="w", padx=20, pady=(14, 8))
 
         br_bot = tk.Frame(win, bg=BG)
         br_bot.pack(side="bottom", fill="x", padx=20, pady=10)
@@ -927,20 +930,20 @@ class InvoicesUI:
         cf.bind("<Configure>", lambda e: cf.itemconfig(cw, width=e.width))
         bind_mousewheel(cf)  # dialog canvas
 
-        def field(lbl, val=""):
+        def field(lbl, val="", mono=False):
             tk.Label(f, text=lbl, bg=BG, fg=MUTED,
-                     font=("Courier", 8)).pack(
+                     font=FONT("caption")).pack(
                          anchor="w", padx=20, pady=(8, 2))
             var = tk.StringVar(value=val)
             tk.Entry(f, textvariable=var, bg=BG2, fg=TEXT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 10),
+                     font=FONT("mono") if mono else FONT("body"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          fill="x", padx=20, ipady=5)
             return var
 
         v_inv   = field("Invoice Number",
-                        pf.get("inv_num") or db.peek_invoice_number())
+                        pf.get("inv_num") or db.peek_invoice_number(), mono=True)
         v_date  = field("Date", datetime.date.today().strftime("%d %B %Y"))
         v_from  = field("From (Your Name / Business)",
                         pf.get("your_name", inv_det.get("your_name", "")))
@@ -950,14 +953,14 @@ class InvoicesUI:
                         pf.get("gst", inv_det.get("gst_number", "")))
         v_client = field("Client Name", pf.get("client", ""))
         tk.Label(f, text="CLIENT INFO  (address, GST, notes — optional)",
-                 bg=BG, fg=MUTED, font=("Courier", 8)).pack(
+                 bg=BG, fg=MUTED, font=FONT("caption")).pack(
                      anchor="w", padx=20, pady=(8, 2))
         ci_frame = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
         ci_frame.pack(fill="x", padx=20)
         client_info_text = tk.Text(ci_frame, bg=BG2, fg=TEXT,
                                    insertbackground=TEXT, relief="flat",
-                                   font=("Courier", 9), height=4, wrap="word")
+                                   font=FONT("body"), height=4, wrap="word")
         client_info_text.pack(fill="x", padx=4, pady=4)
         if pf.get("client_info"):
             client_info_text.insert("1.0", pf["client_info"])
@@ -966,7 +969,7 @@ class InvoicesUI:
 
         tk.Label(f, text="LINE ITEMS  (description + amount)",
                  bg=BG, fg=MUTED,
-                 font=("Courier", 8)).pack(anchor="w", padx=20, pady=(12, 4))
+                 font=FONT("caption")).pack(anchor="w", padx=20, pady=(12, 4))
         items_frame = tk.Frame(f, bg=BG)
         items_frame.pack(fill="x", padx=20)
         line_items = []
@@ -978,21 +981,21 @@ class InvoicesUI:
             av = tk.StringVar(value=amt)
             tk.Entry(row, textvariable=dv, bg=BG2, fg=TEXT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 10),
+                     font=FONT("body"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", fill="x", expand=True, ipady=5)
             tk.Label(row, text="₹", bg=BG, fg=MUTED,
-                     font=("Courier", 10)).pack(side="left", padx=(6, 2))
+                     font=FONT("caption")).pack(side="left", padx=(6, 2))
             tk.Entry(row, textvariable=av, width=10, bg=BG2, fg=ACCENT,
                      insertbackground=TEXT, relief="flat",
-                     font=("Courier", 10, "bold"),
+                     font=FONT("mono_data"),
                      highlightbackground=BORDER, highlightthickness=1).pack(
                          side="left", ipady=5)
             def remove(r=row, item=(dv, av)):
                 r.destroy()
                 if item in line_items: line_items.remove(item)
             tk.Button(row, text="✕", command=remove, bg=BG3, fg=RED,
-                      relief="flat", bd=0, font=("Courier", 9),
+                      relief="flat", bd=0, font=FONT("body"),
                       padx=6, cursor="hand2").pack(side="left", padx=(4, 0))
             line_items.append((dv, av))
 
@@ -1064,5 +1067,5 @@ class InvoicesUI:
         mk_btn(br_bot, "Generate Invoice", generate, accent=True).pack(side="right")
         tk.Button(br_bot, text="Cancel", command=win.destroy,
                   bg=t["BG3"], fg=MUTED, relief="flat", bd=0,
-                  font=("Courier", 10), padx=14, pady=8,
+                  font=FONT("body"), padx=14, pady=8,
                   cursor="hand2").pack(side="right", padx=(0, 8))

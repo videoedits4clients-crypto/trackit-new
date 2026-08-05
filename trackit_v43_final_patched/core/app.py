@@ -18,6 +18,7 @@ from pathlib import Path
 
 # ── Shared services ────────────────────────────────────────────────────────
 from core.shared import logging as _log, database as db, theme, helpers
+from core.shared.badge import badge
 from core.shared.events import bus
 from core.registry import registry
 from core.module_loader import ModuleLoader
@@ -44,6 +45,20 @@ TAB_ORDER = ["TRACKER", "HISTORY", "REPORTS", "INVOICES", "SETTINGS"]
 # never needed to change), so this is the one place that small, stable
 # list is mirrored instead. Update both together if it ever changes.
 _FREE_TIER_MODULES = ["tracker", "history", "settings"]
+
+# M5: tone for the header tier badge, matching the exact coloring
+# Settings' own License card already uses for the same three tiers
+# (modules/settings/ui.py's `_tier_color()`) -- kept as its own small
+# local mapping rather than a shared constant, since core.shared.badge
+# is a pure primitive with no concept of licensing tiers.
+_TIER_BADGE_TONE = {"free": "neutral", "studio": "warning", "pro": "accent"}
+
+# badge() resolves its `tone` param to a palette key internally but
+# returns a plain tk.Label with no way to re-resolve that later -- this
+# mirrors badge.py's own private _TONE_KEYS mapping (4 stable entries)
+# so _on_license_changed() can recolor the already-built badge without
+# reaching into that module's internals.
+_TONE_COLOR_KEYS = {"neutral": "MUTED", "accent": "ACCENT", "warning": "AMBER", "danger": "RED"}
 
 
 class _RevalidationBridge:
@@ -155,6 +170,10 @@ class TrackItApp:
 
         # Subscribe to theme changes so chrome re-colours
         bus.on("app.theme_changed", self._on_theme_changed)
+        # M5: keep the header tier badge live after an activation/removal
+        # -- settings/ui.py already emits this event for its own display;
+        # the badge is just one more listener on the same signal.
+        bus.on("license.changed", self._on_license_changed)
 
         # Load modules
         enabled = licensing.license.filter_modules(config.enabled_modules())
@@ -280,6 +299,17 @@ class TrackItApp:
         self._auto_badge.bind("<Button-1>",
                               lambda e: bus.emit("ui.toggle_auto"))
 
+        # M5: tier badge -- the app's tier is otherwise only visible
+        # buried in Settings' scrollable License card; this surfaces it
+        # in the persistent chrome. Clicking it takes you straight to
+        # that same License card, same destination a locked tab's
+        # upgrade dialog offers.
+        self._tier_badge = badge(
+            self._hdr_frame, licensing.license.tier.upper(),
+            tone=_TIER_BADGE_TONE.get(licensing.license.tier, "neutral"),
+            on_click=self._go_to_license_settings)
+        self._tier_badge.pack(side="right", padx=(0, 6))
+
         self._theme_btn = tk.Label(
             self._hdr_frame,
             text="  ☀ LIGHT  " if theme.name() == "dark" else "  ☾ DARK  ",
@@ -393,6 +423,35 @@ class TrackItApp:
         self._active_tab = tab_id
         bus.emit("app.tab_switched", tab_name=tab_id)
 
+    # ── Commercial surface (M5) ──────────────────────────────────────────────
+
+    def _go_to_license_settings(self) -> None:
+        """
+        Switches to Settings and scrolls/focuses its License card --
+        shared destination for the header tier badge and every locked
+        tab's upgrade dialog. Reaches the running SettingsUI instance
+        via the registry (the documented cross-module query mechanism,
+        per core/registry.py's own docstring) rather than importing
+        modules.settings.ui directly, keeping "core never imports
+        module internals" intact at import time.
+        """
+        self._switch_tab("SETTINGS")
+        mod = registry.get("settings")
+        if mod is not None and getattr(mod, "_ui", None) is not None:
+            mod._ui.focus_license_card()
+
+    def _on_license_changed(self, tier: str | None = None, **kwargs) -> None:
+        """Keep the header tier badge in sync after activate/remove."""
+        if tier is None:
+            return
+        t = theme.T()
+        tone = _TIER_BADGE_TONE.get(tier, "neutral")
+        color = t.get(_TONE_COLOR_KEYS.get(tone, "MUTED"), t["MUTED"])
+        try:
+            self._tier_badge.config(text=tier.upper(), fg=color)
+        except Exception:
+            pass
+
     # ── Theme ──────────────────────────────────────────────────────────────
 
     def _toggle_theme(self) -> None:
@@ -418,6 +477,9 @@ class TrackItApp:
             self._ver_lbl.configure(bg=BG, fg=MUTED)
             self._status_dot.configure(bg=BG)
             self._auto_badge.configure(bg=ACCENT, fg=BG)
+            tier_tone = _TIER_BADGE_TONE.get(licensing.license.tier, "neutral")
+            self._tier_badge.configure(
+                bg=BG, fg=t.get(_TONE_COLOR_KEYS.get(tier_tone, "MUTED"), MUTED))
             self._theme_btn.configure(
                 text="  ☀ LIGHT  " if theme_name == "dark" else "  ☾ DARK  ",
                 bg=BG3, fg=TEXT, highlightbackground=t["BORDER"])

@@ -1,7 +1,10 @@
 """
 modules/settings/license_dialogs.py — dedicated dialogs for licensing
 error states that need more than the inline red status line the
-Settings License card already shows for ordinary validation errors.
+Settings License card already shows for ordinary validation errors,
+plus (M5) the upgrade-required prompt shown for tier-gated tabs — not
+an error state, but the same "specific, actionable copy over a generic
+message" principle applies, so it lives alongside its siblings here.
 
 Per the architecture doc §9's error-handling table: device-limit and
 expired-license rejections get specific, actionable copy -- not a
@@ -94,4 +97,40 @@ def show_activation_error_dialog(root, t, code: str, message: str) -> None:
         title="License Error",
         message=f"{message}\n\n{hint}",
         tone="danger",
+    )
+
+
+def show_upgrade_required_dialog(root, t, feature_name: str, tiers_text: str, *,
+                                  on_go_to_settings) -> None:
+    """
+    M5: shown when the user clicks a locked tab (or its keyboard
+    shortcut) that isn't included in their current license tier.
+
+    `feature_name` — display name of the locked tab, e.g. "Reports".
+    `tiers_text` — which tier(s) unlock it, e.g. "Studio and Pro" or
+    "Pro", precomputed by the caller (core/app.py, which already
+    mirrors the tier-order list locally per its own established
+    pattern) -- this module renders what it's given and stays free of
+    tier semantics, same separation every other dialog here already
+    keeps from its caller.
+
+    Built on alert() like every dialog in this file. secondary_label/
+    on_secondary carries "Go to Settings", the exact pattern
+    show_device_limit_dialog() above already uses for "Manage Devices"
+    -- the primary OK button stays a plain dismiss (alert()'s primary
+    label isn't customizable, and "never mind" is a legitimate outcome
+    here too, not just "Go to Settings").
+    """
+    alert(
+        root,
+        title="Upgrade Required",
+        message=(
+            f"{feature_name} is available on {tiers_text}.\n\n"
+            "Activate a license key for that tier in Settings to unlock "
+            "it. TrackIt needs a restart after activating for the new "
+            "tab to load."
+        ),
+        tone="warning",
+        secondary_label="Go to Settings",
+        on_secondary=on_go_to_settings,
     )

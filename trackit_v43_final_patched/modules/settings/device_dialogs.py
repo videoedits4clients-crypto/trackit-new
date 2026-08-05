@@ -25,6 +25,7 @@ from datetime import datetime
 from core.shared.dialog import open_modal
 from core.shared.helpers import mk_btn
 from core.shared.message_dialog import confirm
+from core.shared.theme import FONT
 from modules.settings import strings
 
 
@@ -55,13 +56,13 @@ def show_manage_devices_dialog(root, t, license_manager, *, on_slot_freed=None) 
     win.configure(bg=BG)
 
     tk.Label(win, text=strings.MANAGE_DEVICES_HEADING, bg=BG, fg=TEXT,
-             font=("Courier", 12, "bold")).pack(anchor="w", padx=18, pady=(18, 10))
+             font=FONT("heading")).pack(anchor="w", padx=18, pady=(18, 10))
 
     body = tk.Frame(win, bg=BG)
     body.pack(fill="both", expand=True, padx=18)
 
     status_lbl = tk.Label(body, text=strings.MANAGE_DEVICES_LOADING, bg=BG, fg=MUTED,
-                           font=("Courier", 9))
+                           font=FONT("body"))
     status_lbl.pack(anchor="w", pady=(0, 8))
 
     list_frame = tk.Frame(body, bg=BG)
@@ -97,13 +98,13 @@ def show_manage_devices_dialog(root, t, license_manager, *, on_slot_freed=None) 
         if device.is_current:
             name += strings.MANAGE_DEVICES_CURRENT_TAG
         tk.Label(left, text=name, bg=BG3, fg=(ACCENT if device.is_current else TEXT),
-                 font=("Courier", 10, "bold")).pack(anchor="w")
+                 font=FONT("body_bold")).pack(anchor="w")
 
         meta_bits = [b for b in (device.app_version, device.cpu_name) if b]
         meta = "  ·  ".join(meta_bits) if meta_bits else ""
         last_seen = f"Last seen {_format_last_seen(device.last_seen)}"
         meta_text = f"{meta}  ·  {last_seen}" if meta else last_seen
-        tk.Label(left, text=meta_text, bg=BG3, fg=MUTED, font=("Courier", 8)).pack(anchor="w")
+        tk.Label(left, text=meta_text, bg=BG3, fg=MUTED, font=FONT("caption")).pack(anchor="w")
 
         right = tk.Frame(inner, bg=BG3)
         right.pack(side="right")

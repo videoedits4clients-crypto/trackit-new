@@ -133,13 +133,12 @@ def mk_btn(parent: tk.Widget, text: str, cmd, *,
     Two call shapes:
 
     1. The original one — `accent=`/`danger=`/`small=` only, no
-       `variant`/`icon`. Renders byte-for-byte identically to before
-       this function was extended (M2): same Courier font, same literal
-       padding, same hardcoded hover colors. This is deliberate — every
-       one of this function's ~64 existing call sites uses this shape,
-       and migrating the *rendered font* to the design system's type
-       scale is a separate, dedicated milestone (typography rollout),
-       not a side effect of adding new capabilities here.
+       `variant`/`icon`. Renders identically to before this function was
+       extended (M2): same literal padding, same hardcoded hover colors.
+       Its font is the one exception, updated in M4 (typography rollout)
+       from a hardcoded Courier tuple to `theme.FONT("button_sm"/"button")`
+       — every one of this function's ~64 existing call sites picks this
+       shape up automatically, with no per-call-site change needed.
 
     2. The new one — pass `variant` and/or `icon` to opt into the
        design-system's token-driven spacing, animated hover
@@ -170,7 +169,7 @@ def mk_btn(parent: tk.Widget, text: str, cmd, *,
        usable at all, and relied on by core.shared.message_dialog's
        Alert/Confirm/Prompt dialogs.
     """
-    from core.shared.theme import T
+    from core.shared.theme import FONT, T
 
     t = T()
 
@@ -178,11 +177,10 @@ def mk_btn(parent: tk.Widget, text: str, cmd, *,
         fg    = t["BG"] if accent else t["TEXT"]
         bg    = t["ACCENT"] if accent else (t["RED"] if danger else t["BG3"])
         hover = "#a8cc25" if accent else ("#cc3355" if danger else t["BORDER"])
-        sz    = 9 if small else 10
         return tk.Button(
             parent, text=text, command=cmd,
             bg=bg, fg=fg, relief="flat", bd=0,
-            font=("Courier", sz, "bold"),
+            font=FONT("button_sm" if small else "button"),
             padx=10 if small else 14, pady=5 if small else 8,
             cursor="hand2", activebackground=hover, activeforeground=fg)
 

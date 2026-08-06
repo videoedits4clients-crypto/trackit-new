@@ -13,6 +13,7 @@ Modules communicate through the event bus — core never imports module internal
 """
 import sys
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -69,6 +70,33 @@ _TONE_COLOR_KEYS = {"neutral": "MUTED", "accent": "ACCENT", "warning": "AMBER", 
 # that hasn't changed since _TIER_MODULES was introduced.
 _TAB_MIN_TIER = {"REPORTS": "studio", "INVOICES": "pro"}
 _TAB_UNLOCK_TEXT = {"REPORTS": "Studio and Pro", "INVOICES": "Pro"}
+
+_GEOMETRY_RE = re.compile(r"^(\d+)x(\d+)([+-]\d+)([+-]\d+)$")
+
+
+def _validate_geometry(geom, screen_w: int, screen_h: int) -> bool:
+    """
+    M5: pure sanity check for a saved Tk geometry string
+    ("WxH+X+Y") before trusting it to restore the window -- guards
+    against a corrupted/hand-edited value, an absurd size, or a
+    position left over from a monitor that's no longer connected
+    (which would otherwise open the window somewhere unreachable).
+    No Tk dependency, so it's directly unit-testable.
+    """
+    if not isinstance(geom, str):
+        return False
+    m = _GEOMETRY_RE.match(geom.strip())
+    if not m:
+        return False
+    w, h, x, y = (int(v) for v in m.groups())
+    if not (300 <= w <= 8000 and 300 <= h <= 8000):
+        return False
+    # At least part of the window must land within the current screen
+    # bounds -- a window entirely off every connected screen is the
+    # disconnected-monitor failure mode being guarded against.
+    if x + w <= 0 or x >= screen_w or y + h <= 0 or y >= screen_h:
+        return False
+    return True
 
 
 class _RevalidationBridge:
@@ -285,6 +313,7 @@ class TrackItApp:
         self.root.configure(bg=t["BG"])
         self.root.geometry("500x680")
         self.root.minsize(500, 600)
+        self._restore_window_geometry()
         self.root.protocol("WM_DELETE_WINDOW", self._hide_window)
 
     # ── App chrome (header + tab bar) ──────────────────────────────────────
@@ -597,7 +626,34 @@ class TrackItApp:
 
     # ── Window management ──────────────────────────────────────────────────
 
+    def _restore_window_geometry(self) -> None:
+        """Called once from _init_root(), after the default geometry is set, so an invalid/missing saved value just keeps that default."""
+        try:
+            geom = db.load_data().get("settings", {}).get("window_geometry")
+        except Exception:
+            return
+        if not geom:
+            return
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        if _validate_geometry(geom, screen_w, screen_h):
+            try:
+                self.root.geometry(geom)
+            except Exception:
+                pass
+
+    def _save_window_geometry(self) -> None:
+        """Called from both _hide_window() and quit() -- the two points the visible window's lifecycle ends."""
+        try:
+            geom = self.root.geometry()
+            d = db.load_data()
+            d.setdefault("settings", {})["window_geometry"] = geom
+            db.save_data(d)
+        except Exception:
+            pass
+
     def _hide_window(self):
+        self._save_window_geometry()
         self.root.withdraw()
 
     def _show_window(self):
@@ -606,6 +662,7 @@ class TrackItApp:
 
     def quit(self):
         """Stop background services (bounded wait, never blocks exit indefinitely), then tear down the app."""
+        self._save_window_geometry()
         try:
             self.background_services.stop(timeout=2.0)
         except Exception:

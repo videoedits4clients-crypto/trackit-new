@@ -13,11 +13,13 @@ Modules communicate through the event bus — core never imports module internal
 """
 import sys
 import os
+import re
 import threading
 from pathlib import Path
 
 # ── Shared services ────────────────────────────────────────────────────────
 from core.shared import logging as _log, database as db, theme, helpers
+from core.shared.badge import badge
 from core.shared.events import bus
 from core.registry import registry
 from core.module_loader import ModuleLoader
@@ -44,6 +46,57 @@ TAB_ORDER = ["TRACKER", "HISTORY", "REPORTS", "INVOICES", "SETTINGS"]
 # never needed to change), so this is the one place that small, stable
 # list is mirrored instead. Update both together if it ever changes.
 _FREE_TIER_MODULES = ["tracker", "history", "settings"]
+
+# M5: tone for the header tier badge, matching the exact coloring
+# Settings' own License card already uses for the same three tiers
+# (modules/settings/ui.py's `_tier_color()`) -- kept as its own small
+# local mapping rather than a shared constant, since core.shared.badge
+# is a pure primitive with no concept of licensing tiers.
+_TIER_BADGE_TONE = {"free": "neutral", "studio": "warning", "pro": "accent"}
+
+# badge() resolves its `tone` param to a palette key internally but
+# returns a plain tk.Label with no way to re-resolve that later -- this
+# mirrors badge.py's own private _TONE_KEYS mapping (4 stable entries)
+# so _on_license_changed() can recolor the already-built badge without
+# reaching into that module's internals.
+_TONE_COLOR_KEYS = {"neutral": "MUTED", "accent": "ACCENT", "warning": "AMBER", "danger": "RED"}
+
+# M5: which tabs are tier-gated and which tier(s) unlock them, mirroring
+# core.licensing._TIER_MODULES's actual membership (REPORTS is in both
+# "studio" and "pro"; INVOICES only in "pro") -- duplicated locally as a
+# small, stable pair of dicts rather than deriving it generically, same
+# "duplicate small stable lists rather than import private internals"
+# pattern as _FREE_TIER_MODULES above. Only two tabs are ever gated, and
+# that hasn't changed since _TIER_MODULES was introduced.
+_TAB_MIN_TIER = {"REPORTS": "studio", "INVOICES": "pro"}
+_TAB_UNLOCK_TEXT = {"REPORTS": "Studio and Pro", "INVOICES": "Pro"}
+
+_GEOMETRY_RE = re.compile(r"^(\d+)x(\d+)([+-]\d+)([+-]\d+)$")
+
+
+def _validate_geometry(geom, screen_w: int, screen_h: int) -> bool:
+    """
+    M5: pure sanity check for a saved Tk geometry string
+    ("WxH+X+Y") before trusting it to restore the window -- guards
+    against a corrupted/hand-edited value, an absurd size, or a
+    position left over from a monitor that's no longer connected
+    (which would otherwise open the window somewhere unreachable).
+    No Tk dependency, so it's directly unit-testable.
+    """
+    if not isinstance(geom, str):
+        return False
+    m = _GEOMETRY_RE.match(geom.strip())
+    if not m:
+        return False
+    w, h, x, y = (int(v) for v in m.groups())
+    if not (300 <= w <= 8000 and 300 <= h <= 8000):
+        return False
+    # At least part of the window must land within the current screen
+    # bounds -- a window entirely off every connected screen is the
+    # disconnected-monitor failure mode being guarded against.
+    if x + w <= 0 or x >= screen_w or y + h <= 0 or y >= screen_h:
+        return False
+    return True
 
 
 class _RevalidationBridge:
@@ -150,16 +203,31 @@ class TrackItApp:
         self._tab_btns:   dict[str, object] = {}   # id -> tk.Button
         self._active_tab: str = ""
         self._tab_order: list[str] = []             # insertion order
+        self._locked_tab_ids: set[str] = set()      # M5: tier-gated tab ids, see _build_locked_tabs()
 
         self._build_chrome()
 
         # Subscribe to theme changes so chrome re-colours
         bus.on("app.theme_changed", self._on_theme_changed)
+        # M5: keep the header tier badge live after an activation/removal
+        # -- settings/ui.py already emits this event for its own display;
+        # the badge is just one more listener on the same signal.
+        bus.on("license.changed", self._on_license_changed)
 
         # Load modules
         enabled = licensing.license.filter_modules(config.enabled_modules())
         loader = ModuleLoader(self)
         loader.load_all(enabled)
+
+        # M5: placeholder buttons for any tab whose module didn't load
+        # this session because it's above the current tier -- see
+        # _build_locked_tabs().
+        self._build_locked_tabs()
+
+        # M5: Ctrl+1..Ctrl+5 jump to the tab at that TAB_ORDER position --
+        # bound after _build_locked_tabs() so both loaded and locked tab
+        # ids are already known (see _bind_nav_shortcuts()).
+        self._bind_nav_shortcuts()
 
         # Show first tab
         if self._tab_order:
@@ -245,6 +313,7 @@ class TrackItApp:
         self.root.configure(bg=t["BG"])
         self.root.geometry("500x680")
         self.root.minsize(500, 600)
+        self._restore_window_geometry()
         self.root.protocol("WM_DELETE_WINDOW", self._hide_window)
 
     # ── App chrome (header + tab bar) ──────────────────────────────────────
@@ -279,6 +348,17 @@ class TrackItApp:
         self._auto_badge.pack(side="right", padx=(0, 6))
         self._auto_badge.bind("<Button-1>",
                               lambda e: bus.emit("ui.toggle_auto"))
+
+        # M5: tier badge -- the app's tier is otherwise only visible
+        # buried in Settings' scrollable License card; this surfaces it
+        # in the persistent chrome. Clicking it takes you straight to
+        # that same License card, same destination a locked tab's
+        # upgrade dialog offers.
+        self._tier_badge = badge(
+            self._hdr_frame, licensing.license.tier.upper(),
+            tone=_TIER_BADGE_TONE.get(licensing.license.tier, "neutral"),
+            on_click=self._go_to_license_settings)
+        self._tier_badge.pack(side="right", padx=(0, 6))
 
         self._theme_btn = tk.Label(
             self._hdr_frame,
@@ -328,14 +408,91 @@ class TrackItApp:
             if x in TAB_ORDER
             else 999
         )
-   
+
+        self._repack_tab_bar()
+
+    def _repack_tab_bar(self) -> None:
+        """
+        Re-pack every tab button in canonical TAB_ORDER position. Shared
+        by add_tab() and _build_locked_tabs() (M5) -- once locked
+        placeholders exist, self._tab_btns holds both loaded and locked
+        tab ids while self._tab_order tracks only loaded/switchable ones,
+        so this iterates the full canonical TAB_ORDER (checking
+        membership in self._tab_btns) rather than just self._tab_order,
+        to place both kinds correctly relative to each other.
+        """
         for btn in self._tab_btns.values():
             btn.pack_forget()
 
-        for tid in self._tab_order:
-            self._tab_btns[tid].pack(side="left")
+        for tid in TAB_ORDER:
+            if tid in self._tab_btns:
+                self._tab_btns[tid].pack(side="left")
 
+    def _build_locked_tabs(self) -> None:
+        """
+        M5: placeholder buttons for tabs whose module didn't load this
+        session because the current tier doesn't include them (see
+        _TAB_MIN_TIER). Startup-only, matching ModuleLoader's own
+        startup-only loading -- there is no dynamic load/unload at
+        runtime, so unlocking a tab after activating a higher tier still
+        requires the existing restart flow (_prompt_restart()), same as
+        it already does today.
 
+        Tracked in self._tab_btns (so _on_theme_changed's recolor loop
+        and _repack_tab_bar() both already handle them for free) and
+        self._locked_tab_ids (so clicks route to the upgrade dialog
+        instead of _switch_tab) -- deliberately NOT added to
+        self._tab_order, which represents switchable/loaded tabs only.
+        """
+        import tkinter as tk
+        t = theme.T()
+        for tab_id, min_tier in _TAB_MIN_TIER.items():
+            if tab_id in self._tab_btns:
+                continue
+            display_name = tab_id.title()
+            b = tk.Button(
+                self._tab_row, text=f"\U0001F512 {display_name}",
+                command=lambda tid=tab_id, n=display_name: self._on_locked_tab_click(tid, n),
+                bg=t["BG2"], fg=t["MUTED"], relief="flat", bd=0,
+                font=theme.FONT("button_sm"), padx=18, pady=8,
+                cursor="hand2", activebackground=t["BG3"],
+                activeforeground=t["MUTED"])
+            self._tab_btns[tab_id] = b
+            self._locked_tab_ids.add(tab_id)
+        self._repack_tab_bar()
+
+    def _on_locked_tab_click(self, tab_id: str, feature_name: str) -> None:
+        """
+        Emits rather than shows the upgrade dialog directly -- core/app.py
+        cannot import modules.settings.license_dialogs ("core never
+        imports module internals"); modules/settings/ui.py subscribes to
+        this event and shows show_upgrade_required_dialog() itself,
+        matching the exact "update.checked" bridge pattern already
+        established above for the same reason.
+        """
+        bus.emit(
+            "nav.upgrade_required",
+            tab_id=tab_id,
+            feature_name=feature_name,
+            tiers_text=_TAB_UNLOCK_TEXT.get(tab_id, "a higher tier"),
+        )
+
+    def _bind_nav_shortcuts(self) -> None:
+        """
+        M5: Ctrl+1..Ctrl+5 jump to the tab at that TAB_ORDER position --
+        same shortcut on a locked tab opens the identical upgrade dialog
+        a click on that tab's button would, since both route through
+        _on_nav_shortcut() to the exact same handlers add_tab()'s button
+        command / _build_locked_tabs()'s button command already use.
+        """
+        for i, tab_id in enumerate(TAB_ORDER, start=1):
+            self.root.bind_all(f"<Control-Key-{i}>", lambda e, tid=tab_id: self._on_nav_shortcut(tid))
+
+    def _on_nav_shortcut(self, tab_id: str) -> None:
+        if tab_id in self._locked_tab_ids:
+            self._on_locked_tab_click(tab_id, tab_id.title())
+        elif tab_id in self._tab_order:
+            self._switch_tab(tab_id)
 
     def update_status_dot(self, active: bool, paused: bool = False,
                           project: str = "", elapsed: float = 0.0) -> None:
@@ -393,6 +550,35 @@ class TrackItApp:
         self._active_tab = tab_id
         bus.emit("app.tab_switched", tab_name=tab_id)
 
+    # ── Commercial surface (M5) ──────────────────────────────────────────────
+
+    def _go_to_license_settings(self) -> None:
+        """
+        Switches to Settings and scrolls/focuses its License card --
+        shared destination for the header tier badge and every locked
+        tab's upgrade dialog. Reaches the running SettingsUI instance
+        via the registry (the documented cross-module query mechanism,
+        per core/registry.py's own docstring) rather than importing
+        modules.settings.ui directly, keeping "core never imports
+        module internals" intact at import time.
+        """
+        self._switch_tab("SETTINGS")
+        mod = registry.get("settings")
+        if mod is not None and getattr(mod, "_ui", None) is not None:
+            mod._ui.focus_license_card()
+
+    def _on_license_changed(self, tier: str | None = None, **kwargs) -> None:
+        """Keep the header tier badge in sync after activate/remove."""
+        if tier is None:
+            return
+        t = theme.T()
+        tone = _TIER_BADGE_TONE.get(tier, "neutral")
+        color = t.get(_TONE_COLOR_KEYS.get(tone, "MUTED"), t["MUTED"])
+        try:
+            self._tier_badge.config(text=tier.upper(), fg=color)
+        except Exception:
+            pass
+
     # ── Theme ──────────────────────────────────────────────────────────────
 
     def _toggle_theme(self) -> None:
@@ -418,6 +604,9 @@ class TrackItApp:
             self._ver_lbl.configure(bg=BG, fg=MUTED)
             self._status_dot.configure(bg=BG)
             self._auto_badge.configure(bg=ACCENT, fg=BG)
+            tier_tone = _TIER_BADGE_TONE.get(licensing.license.tier, "neutral")
+            self._tier_badge.configure(
+                bg=BG, fg=t.get(_TONE_COLOR_KEYS.get(tier_tone, "MUTED"), MUTED))
             self._theme_btn.configure(
                 text="  ☀ LIGHT  " if theme_name == "dark" else "  ☾ DARK  ",
                 bg=BG3, fg=TEXT, highlightbackground=t["BORDER"])
@@ -437,7 +626,34 @@ class TrackItApp:
 
     # ── Window management ──────────────────────────────────────────────────
 
+    def _restore_window_geometry(self) -> None:
+        """Called once from _init_root(), after the default geometry is set, so an invalid/missing saved value just keeps that default."""
+        try:
+            geom = db.load_data().get("settings", {}).get("window_geometry")
+        except Exception:
+            return
+        if not geom:
+            return
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        if _validate_geometry(geom, screen_w, screen_h):
+            try:
+                self.root.geometry(geom)
+            except Exception:
+                pass
+
+    def _save_window_geometry(self) -> None:
+        """Called from both _hide_window() and quit() -- the two points the visible window's lifecycle ends."""
+        try:
+            geom = self.root.geometry()
+            d = db.load_data()
+            d.setdefault("settings", {})["window_geometry"] = geom
+            db.save_data(d)
+        except Exception:
+            pass
+
     def _hide_window(self):
+        self._save_window_geometry()
         self.root.withdraw()
 
     def _show_window(self):
@@ -446,6 +662,7 @@ class TrackItApp:
 
     def quit(self):
         """Stop background services (bounded wait, never blocks exit indefinitely), then tear down the app."""
+        self._save_window_geometry()
         try:
             self.background_services.stop(timeout=2.0)
         except Exception:

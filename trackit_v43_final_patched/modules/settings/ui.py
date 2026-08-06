@@ -48,6 +48,10 @@ class SettingsUI:
         # two independent locks that don't coordinate with each other.
         self._license_manager = app.license_manager
         self._banner_lbl = None  # reassigned each _build_content() run; see _refresh_banner()
+        # M5: both reassigned each _build_content() run, same as _banner_lbl
+        # above; see focus_license_card().
+        self._license_section_lbl = None
+        self._key_entry = None
         # Milestone G: guards against a second mandatory-update dialog
         # stacking on top of one already open (e.g. two checks landing
         # close together during manual testing with a shortened interval).
@@ -60,6 +64,7 @@ class SettingsUI:
         bus.on("app.theme_changed", self._on_theme_changed)
         bus.on("license.revalidated", self._on_license_revalidated)
         bus.on("update.checked", self._on_update_checked)
+        bus.on("nav.upgrade_required", self._on_upgrade_required)
         return self._frame
 
     def _on_theme_changed(self, theme_name=None, **kwargs):
@@ -100,6 +105,57 @@ class SettingsUI:
             self._banner_lbl.config(text=banner.message, fg=colors.get(banner.level, t["MUTED"]))
         except Exception:
             pass
+
+    def focus_license_card(self) -> None:
+        """
+        M5: scroll the Settings tab's canvas so the License card is
+        visible, and focus the license-key entry -- called by
+        core/app.py after switching to this tab, from both the header
+        tier badge and the locked-tab upgrade dialog's "Go to Settings"
+        action. `core/app.py` never reaches into this module's widgets
+        directly (this is the one public entrypoint it calls, via the
+        registered module instance, matching how every other
+        core-to-module boundary in this app already works).
+
+        Same scroll-to-fraction technique `_toggle_clients_section()`
+        already uses for the Clients section -- silently does nothing if
+        called before this tab has ever been built (defensive, though in
+        practice core/app.py only calls this after `_switch_tab`, by
+        which point every tab's `build()` has already run once).
+        """
+        if self._license_section_lbl is None or self._settings_canvas is None:
+            return
+        try:
+            self._settings_inner.update_idletasks()
+            total_h  = max(self._settings_inner.winfo_height(), 1)
+            target_y = self._license_section_lbl.winfo_y()
+            frac     = max(0.0, (target_y - 12) / total_h)
+            self._settings_canvas.yview_moveto(frac)
+            if self._key_entry is not None:
+                self._key_entry.focus_set()
+        except Exception:
+            pass
+
+    def _on_upgrade_required(self, tab_id=None, feature_name=None, tiers_text=None, **kwargs):
+        """
+        M5: a locked tab (or its keyboard shortcut) was clicked in
+        core/app.py, which can't show this dialog itself ("core never
+        imports module internals") -- it emits this event instead, and
+        this module (which already legitimately imports
+        modules.settings.license_dialogs) reacts and shows it, same bus-
+        emit-and-react pattern _on_update_checked() below already uses
+        for _UpdateCheckBridge.
+        """
+        from modules.settings.license_dialogs import show_upgrade_required_dialog
+
+        def _go_to_license():
+            self._app._switch_tab("SETTINGS")
+            self.focus_license_card()
+
+        show_upgrade_required_dialog(
+            self._app.root, theme.T(), feature_name, tiers_text,
+            on_go_to_settings=_go_to_license,
+        )
 
     def _on_update_checked(self, status=None, **kwargs):
         """
@@ -1035,8 +1091,9 @@ class SettingsUI:
         )
         from modules.settings.device_dialogs import show_manage_devices_dialog
 
-        tk.Label(f, text="LICENSE", bg=BG, fg=MUTED,
-                 font=FONT("caption")).pack(anchor="w", padx=24, pady=(8, 6))
+        self._license_section_lbl = tk.Label(f, text="LICENSE", bg=BG, fg=MUTED,
+                 font=FONT("caption"))
+        self._license_section_lbl.pack(anchor="w", padx=24, pady=(8, 6))
 
         lic_card = tk.Frame(f, bg=BG2, highlightbackground=BORDER,
                             highlightthickness=1)
@@ -1085,11 +1142,11 @@ class SettingsUI:
         tk.Label(lic_inner, text="License key", bg=BG2, fg=MUTED,
                  font=FONT("caption")).pack(anchor="w", pady=(10, 2))
         _key_var = tk.StringVar()
-        _key_entry = tk.Entry(lic_inner, textvariable=_key_var,
+        self._key_entry = tk.Entry(lic_inner, textvariable=_key_var,
                               bg=BG3, fg=TEXT, insertbackground=TEXT,
                               relief="flat", font=FONT("mono"),
                               highlightbackground=BORDER, highlightthickness=1)
-        _key_entry.pack(fill="x", ipady=5)
+        self._key_entry.pack(fill="x", ipady=5)
 
         # Message label
         _msg_lbl = tk.Label(lic_inner, text="", bg=BG2,
@@ -1133,7 +1190,7 @@ class SettingsUI:
 
         def _set_controls_busy(busy):
             state = "disabled" if busy else "normal"
-            _key_entry.config(state=state)
+            self._key_entry.config(state=state)
             _activate_btn.config(state=state)
             _remove_btn.config(state=state)
             _release_btn.config(state=state)

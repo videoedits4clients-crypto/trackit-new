@@ -60,6 +60,16 @@ _TIER_BADGE_TONE = {"free": "neutral", "studio": "warning", "pro": "accent"}
 # reaching into that module's internals.
 _TONE_COLOR_KEYS = {"neutral": "MUTED", "accent": "ACCENT", "warning": "AMBER", "danger": "RED"}
 
+# M5: which tabs are tier-gated and which tier(s) unlock them, mirroring
+# core.licensing._TIER_MODULES's actual membership (REPORTS is in both
+# "studio" and "pro"; INVOICES only in "pro") -- duplicated locally as a
+# small, stable pair of dicts rather than deriving it generically, same
+# "duplicate small stable lists rather than import private internals"
+# pattern as _FREE_TIER_MODULES above. Only two tabs are ever gated, and
+# that hasn't changed since _TIER_MODULES was introduced.
+_TAB_MIN_TIER = {"REPORTS": "studio", "INVOICES": "pro"}
+_TAB_UNLOCK_TEXT = {"REPORTS": "Studio and Pro", "INVOICES": "Pro"}
+
 
 class _RevalidationBridge:
     """
@@ -165,6 +175,7 @@ class TrackItApp:
         self._tab_btns:   dict[str, object] = {}   # id -> tk.Button
         self._active_tab: str = ""
         self._tab_order: list[str] = []             # insertion order
+        self._locked_tab_ids: set[str] = set()      # M5: tier-gated tab ids, see _build_locked_tabs()
 
         self._build_chrome()
 
@@ -179,6 +190,11 @@ class TrackItApp:
         enabled = licensing.license.filter_modules(config.enabled_modules())
         loader = ModuleLoader(self)
         loader.load_all(enabled)
+
+        # M5: placeholder buttons for any tab whose module didn't load
+        # this session because it's above the current tier -- see
+        # _build_locked_tabs().
+        self._build_locked_tabs()
 
         # Show first tab
         if self._tab_order:
@@ -358,14 +374,74 @@ class TrackItApp:
             if x in TAB_ORDER
             else 999
         )
-   
+
+        self._repack_tab_bar()
+
+    def _repack_tab_bar(self) -> None:
+        """
+        Re-pack every tab button in canonical TAB_ORDER position. Shared
+        by add_tab() and _build_locked_tabs() (M5) -- once locked
+        placeholders exist, self._tab_btns holds both loaded and locked
+        tab ids while self._tab_order tracks only loaded/switchable ones,
+        so this iterates the full canonical TAB_ORDER (checking
+        membership in self._tab_btns) rather than just self._tab_order,
+        to place both kinds correctly relative to each other.
+        """
         for btn in self._tab_btns.values():
             btn.pack_forget()
 
-        for tid in self._tab_order:
-            self._tab_btns[tid].pack(side="left")
+        for tid in TAB_ORDER:
+            if tid in self._tab_btns:
+                self._tab_btns[tid].pack(side="left")
 
+    def _build_locked_tabs(self) -> None:
+        """
+        M5: placeholder buttons for tabs whose module didn't load this
+        session because the current tier doesn't include them (see
+        _TAB_MIN_TIER). Startup-only, matching ModuleLoader's own
+        startup-only loading -- there is no dynamic load/unload at
+        runtime, so unlocking a tab after activating a higher tier still
+        requires the existing restart flow (_prompt_restart()), same as
+        it already does today.
 
+        Tracked in self._tab_btns (so _on_theme_changed's recolor loop
+        and _repack_tab_bar() both already handle them for free) and
+        self._locked_tab_ids (so clicks route to the upgrade dialog
+        instead of _switch_tab) -- deliberately NOT added to
+        self._tab_order, which represents switchable/loaded tabs only.
+        """
+        import tkinter as tk
+        t = theme.T()
+        for tab_id, min_tier in _TAB_MIN_TIER.items():
+            if tab_id in self._tab_btns:
+                continue
+            display_name = tab_id.title()
+            b = tk.Button(
+                self._tab_row, text=f"\U0001F512 {display_name}",
+                command=lambda tid=tab_id, n=display_name: self._on_locked_tab_click(tid, n),
+                bg=t["BG2"], fg=t["MUTED"], relief="flat", bd=0,
+                font=theme.FONT("button_sm"), padx=18, pady=8,
+                cursor="hand2", activebackground=t["BG3"],
+                activeforeground=t["MUTED"])
+            self._tab_btns[tab_id] = b
+            self._locked_tab_ids.add(tab_id)
+        self._repack_tab_bar()
+
+    def _on_locked_tab_click(self, tab_id: str, feature_name: str) -> None:
+        """
+        Emits rather than shows the upgrade dialog directly -- core/app.py
+        cannot import modules.settings.license_dialogs ("core never
+        imports module internals"); modules/settings/ui.py subscribes to
+        this event and shows show_upgrade_required_dialog() itself,
+        matching the exact "update.checked" bridge pattern already
+        established above for the same reason.
+        """
+        bus.emit(
+            "nav.upgrade_required",
+            tab_id=tab_id,
+            feature_name=feature_name,
+            tiers_text=_TAB_UNLOCK_TEXT.get(tab_id, "a higher tier"),
+        )
 
     def update_status_dot(self, active: bool, paused: bool = False,
                           project: str = "", elapsed: float = 0.0) -> None:

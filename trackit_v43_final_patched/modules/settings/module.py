@@ -22,3 +22,4 @@ class Module:
             bus.off("app.theme_changed", self._ui._on_theme_changed)
             bus.off("license.revalidated", self._ui._on_license_revalidated)
             bus.off("update.checked", self._ui._on_update_checked)
+            bus.off("nav.upgrade_required", self._ui._on_upgrade_required)

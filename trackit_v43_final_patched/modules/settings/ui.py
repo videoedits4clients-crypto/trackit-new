@@ -64,6 +64,7 @@ class SettingsUI:
         bus.on("app.theme_changed", self._on_theme_changed)
         bus.on("license.revalidated", self._on_license_revalidated)
         bus.on("update.checked", self._on_update_checked)
+        bus.on("nav.upgrade_required", self._on_upgrade_required)
         return self._frame
 
     def _on_theme_changed(self, theme_name=None, **kwargs):
@@ -134,6 +135,27 @@ class SettingsUI:
                 self._key_entry.focus_set()
         except Exception:
             pass
+
+    def _on_upgrade_required(self, tab_id=None, feature_name=None, tiers_text=None, **kwargs):
+        """
+        M5: a locked tab (or its keyboard shortcut) was clicked in
+        core/app.py, which can't show this dialog itself ("core never
+        imports module internals") -- it emits this event instead, and
+        this module (which already legitimately imports
+        modules.settings.license_dialogs) reacts and shows it, same bus-
+        emit-and-react pattern _on_update_checked() below already uses
+        for _UpdateCheckBridge.
+        """
+        from modules.settings.license_dialogs import show_upgrade_required_dialog
+
+        def _go_to_license():
+            self._app._switch_tab("SETTINGS")
+            self.focus_license_card()
+
+        show_upgrade_required_dialog(
+            self._app.root, theme.T(), feature_name, tiers_text,
+            on_go_to_settings=_go_to_license,
+        )
 
     def _on_update_checked(self, status=None, **kwargs):
         """

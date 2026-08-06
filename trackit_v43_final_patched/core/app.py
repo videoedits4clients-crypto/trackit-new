@@ -196,6 +196,11 @@ class TrackItApp:
         # _build_locked_tabs().
         self._build_locked_tabs()
 
+        # M5: Ctrl+1..Ctrl+5 jump to the tab at that TAB_ORDER position --
+        # bound after _build_locked_tabs() so both loaded and locked tab
+        # ids are already known (see _bind_nav_shortcuts()).
+        self._bind_nav_shortcuts()
+
         # Show first tab
         if self._tab_order:
             self._switch_tab(self._tab_order[0])
@@ -442,6 +447,23 @@ class TrackItApp:
             feature_name=feature_name,
             tiers_text=_TAB_UNLOCK_TEXT.get(tab_id, "a higher tier"),
         )
+
+    def _bind_nav_shortcuts(self) -> None:
+        """
+        M5: Ctrl+1..Ctrl+5 jump to the tab at that TAB_ORDER position --
+        same shortcut on a locked tab opens the identical upgrade dialog
+        a click on that tab's button would, since both route through
+        _on_nav_shortcut() to the exact same handlers add_tab()'s button
+        command / _build_locked_tabs()'s button command already use.
+        """
+        for i, tab_id in enumerate(TAB_ORDER, start=1):
+            self.root.bind_all(f"<Control-Key-{i}>", lambda e, tid=tab_id: self._on_nav_shortcut(tid))
+
+    def _on_nav_shortcut(self, tab_id: str) -> None:
+        if tab_id in self._locked_tab_ids:
+            self._on_locked_tab_click(tab_id, tab_id.title())
+        elif tab_id in self._tab_order:
+            self._switch_tab(tab_id)
 
     def update_status_dot(self, active: bool, paused: bool = False,
                           project: str = "", elapsed: float = 0.0) -> None:

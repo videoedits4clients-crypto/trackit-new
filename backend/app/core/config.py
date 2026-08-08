@@ -60,6 +60,15 @@ class Settings(BaseSettings):
     # (session/JWT signing) -- conflating the two would be confusing later.
     ADMIN_API_KEY: str = ""
 
+    # --- License signing (M9 Phase 3) ---
+    # The production Ed25519 private signing key, base64url-encoded (32-byte
+    # seed, no padding) -- the same encoding `core/licensing.py`'s public key
+    # already uses. Empty by default -- fails closed: server-side license
+    # signing is unavailable until this is set. Supplied only via the real
+    # deployment environment, never committed -- see
+    # `app.core.license_signature._load_signing_key`.
+    LICENSE_SIGNING_PRIVATE_KEY_B64: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

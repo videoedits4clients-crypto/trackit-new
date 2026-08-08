@@ -26,12 +26,28 @@ re-status a license via `PATCH` without ever reissuing a new signed key.
 Cross-checking the signed payload's tier against the DB would break every
 future activation the moment an admin makes an ordinary tier change --
 not something to introduce silently.
+
+M9 Phase 3 adds the signing half (`sign_license_payload`) alongside the
+verification half above -- this backend can now hold the production
+private key (via `LICENSE_SIGNING_PRIVATE_KEY_B64`, see
+`app.core.config.Settings`) and produce license keys itself. The output
+format is deliberately byte-for-byte identical to what
+`tools/generate_license.py` (the desktop app's existing offline license
+generator) and the desktop's own verifier
+(`core/licensing.py::License._verify_key`) already produce/expect: the
+same compact JSON serialization (`separators=(",", ":")`), the same
+URL-safe unpadded base64 encoding, the same `TRACKIT-<payload>.<sig>`
+assembly. This is not a new format -- it is the existing one, just signed
+from a new location. Signing does not change verification in any way;
+`verify_license_key` and `_TRUSTED_PUBLIC_KEYS_B64` above are untouched.
 """
 import base64
 import json
 
 from nacl.exceptions import BadSignatureError
-from nacl.signing import VerifyKey
+from nacl.signing import SigningKey, VerifyKey
+
+from app.core.config import get_settings
 
 # M9: ordered list of trusted public keys, newest first -- see the
 # identical constant and comment in the desktop's core/licensing.py for
@@ -47,6 +63,19 @@ _SUPPORTED_VERSION = 1
 
 class InvalidLicenseSignatureError(Exception):
     """Raised when a license key fails structural or cryptographic verification."""
+
+
+class SigningKeyNotConfiguredError(Exception):
+    """Raised when LICENSE_SIGNING_PRIVATE_KEY_B64 is unset -- fails closed."""
+
+
+class InvalidSigningKeyConfigurationError(Exception):
+    """Raised when LICENSE_SIGNING_PRIVATE_KEY_B64 is set but malformed.
+
+    Never includes the configured value itself -- only a generic
+    description of what's wrong -- since this can end up in logs/error
+    responses and the value may be (or resemble) real key material.
+    """
 
 
 def _b64decode(s: str) -> bytes:
@@ -122,3 +151,63 @@ def verify_license_key(key: str) -> dict:
         raise InvalidLicenseSignatureError(f"Unsupported license format version: {version}")
 
     return payload
+
+
+def _b64encode(raw: bytes) -> str:
+    """URL-safe base64 encode, no padding -- identical to `tools/generate_license.py`'s `_b64e` and the desktop's own helper."""
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _load_signing_key() -> SigningKey:
+    """
+    Load and validate the production Ed25519 private signing key from
+    `LICENSE_SIGNING_PRIVATE_KEY_B64`. Fails closed: raises
+    `SigningKeyNotConfiguredError` if unset, `InvalidSigningKeyConfigurationError`
+    if set but malformed. Never logs or includes the configured value in
+    any exception message.
+    """
+    key_b64 = get_settings().LICENSE_SIGNING_PRIVATE_KEY_B64
+    if not key_b64:
+        raise SigningKeyNotConfiguredError(
+            "LICENSE_SIGNING_PRIVATE_KEY_B64 is not configured")
+
+    try:
+        seed = _b64decode(key_b64)
+    except Exception as exc:
+        raise InvalidSigningKeyConfigurationError(
+            "LICENSE_SIGNING_PRIVATE_KEY_B64 is not valid base64"
+        ) from exc
+
+    if len(seed) != 32:
+        raise InvalidSigningKeyConfigurationError(
+            "LICENSE_SIGNING_PRIVATE_KEY_B64 must decode to a 32-byte Ed25519 seed"
+        )
+
+    try:
+        return SigningKey(seed)
+    except Exception as exc:
+        raise InvalidSigningKeyConfigurationError(
+            "LICENSE_SIGNING_PRIVATE_KEY_B64 is not a valid Ed25519 seed"
+        ) from exc
+
+
+def sign_license_payload(payload: dict) -> str:
+    """
+    Sign a license payload dict with the configured production private key
+    and return a `TRACKIT-<payload>.<sig>` key string.
+
+    Uses the exact serialization/encoding convention already established
+    by `tools/generate_license.py` and consumed by `verify_license_key`
+    above and the desktop's `core/licensing.py::License._verify_key` --
+    compact JSON (`separators=(",", ":")`), URL-safe unpadded base64, same
+    `TRACKIT-` prefix and `.` separator. A key produced here verifies on
+    the desktop app with zero desktop-side changes.
+
+    Fails closed via `_load_signing_key`: raises `SigningKeyNotConfiguredError`
+    or `InvalidSigningKeyConfigurationError` if the signing key is missing
+    or malformed.
+    """
+    signing_key = _load_signing_key()
+    payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    signature = signing_key.sign(payload_bytes).signature
+    return f"{_KEY_PREFIX}{_b64encode(payload_bytes)}.{_b64encode(signature)}"

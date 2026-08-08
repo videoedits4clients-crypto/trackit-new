@@ -402,7 +402,14 @@ dialog-building code.
 
 - **License key authenticity**: Ed25519, verified independently on both
   sides (desktop locally; backend before any DB work). The desktop holds
-  no private key — only the public verification key, same as the backend.
+  no private key — only the public verification key. As of M9 Phase 3,
+  the backend *can* hold the production private signing key, supplied
+  only via `LICENSE_SIGNING_PRIVATE_KEY_B64` in the real deployment
+  environment (never committed, never in `.env.example`) — see
+  `app.core.license_signature.sign_license_payload`. This is narrower
+  than a full issuance capability: there is still no `POST
+  /licenses/issue` endpoint (M9 Phase 4), so nothing yet calls this
+  function outside of tests.
 - **Local cache confidentiality/integrity**: DPAPI, tied to the current
   Windows user account; tampering causes a decrypt failure, not silent
   corruption.

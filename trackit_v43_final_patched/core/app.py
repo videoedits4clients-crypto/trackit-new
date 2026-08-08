@@ -99,6 +99,20 @@ def _validate_geometry(geom, screen_w: int, screen_h: int) -> bool:
     return True
 
 
+def _compute_tk_scaling(fpixels_per_inch: float) -> float:
+    """
+    M8: pure conversion from Tk's own reported pixels-per-inch (already
+    corrected for the real display scale once the process is marked
+    DPI-aware -- see main.py's _set_dpi_awareness(), which must run
+    before the root window is created) to the "tk scaling" factor Tk's
+    font/geometry engine uses internally. 72 is Tk's fixed points-per-
+    inch base -- this is the standard, widely-used Tk-on-Windows DPI fix
+    (scaling = winfo_fpixels('1i') / 72.0). No Tk dependency itself, so
+    it's directly unit-testable.
+    """
+    return fpixels_per_inch / 72.0
+
+
 class _RevalidationBridge:
     """
     Wraps `ValidationScheduler` so its per-tick `EffectiveState`, computed
@@ -314,6 +328,18 @@ class TrackItApp:
         import tkinter as tk
         from PIL import ImageTk
         self.root = tk.Tk()
+        try:
+            # M8: Tk's own internal scaling factor doesn't automatically
+            # track the real display scale, even once the process itself
+            # is marked DPI-aware (main.py's _set_dpi_awareness(), which
+            # must run before this root is created) -- without this,
+            # fonts/padding specified in points still render at the wrong
+            # physical size. winfo_fpixels('1i') reports the real,
+            # DPI-corrected pixels-per-inch once the process is aware;
+            # converting that to Tk's scaling factor is the standard fix.
+            self.root.tk.call("tk", "scaling", _compute_tk_scaling(self.root.winfo_fpixels("1i")))
+        except Exception:
+            pass
         try:
             self._icon_img = ImageTk.PhotoImage(
                 file=helpers.resource_path("trackit_icon.ico"))

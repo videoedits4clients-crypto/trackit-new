@@ -52,10 +52,10 @@ def sk():
 
 @pytest.fixture
 def patched(sk, monkeypatch):
-    """Patch the baked-in public key to match the test signing key."""
+    """Patch the trusted-keys list so the test signing key verifies."""
     monkeypatch.setattr(
-        "core.licensing._PUBLIC_KEY_B64",
-        _b64e(bytes(sk.verify_key)))
+        "core.licensing._TRUSTED_PUBLIC_KEYS_B64",
+        [_b64e(bytes(sk.verify_key))])
     return sk
 
 
@@ -232,3 +232,47 @@ class TestFilterModules:
         build_modules = ["tracker", "history", "reports", "exports", "invoices", "settings"]
         result = lic.filter_modules(build_modules)
         assert result == ["tracker", "history", "settings"]
+
+
+class TestDualKeyVerification:
+    """M9: two throwaway test keypairs standing in for the real new/old
+    signing keys -- never the production key, matching this project's
+    established manual-verification rule for anything licensing-related."""
+
+    @pytest.fixture
+    def two_keys(self, monkeypatch):
+        from nacl.signing import SigningKey
+        sk_new = SigningKey.generate()
+        sk_old = SigningKey.generate()
+        monkeypatch.setattr(
+            "core.licensing._TRUSTED_PUBLIC_KEYS_B64",
+            [_b64e(bytes(sk_new.verify_key)), _b64e(bytes(sk_old.verify_key))])
+        return sk_new, sk_old
+
+    def test_new_key_verifies_when_listed_first(self, two_keys):
+        from core.licensing import License
+        sk_new, _sk_old = two_keys
+        key = _make_key(sk_new, "PRO", "New Key User")
+        lic = License()
+        lic._apply_key(key)
+        assert lic.is_valid
+        assert lic.tier == "pro"
+
+    def test_old_key_still_verifies_when_new_key_added(self, two_keys):
+        from core.licensing import License
+        _sk_new, sk_old = two_keys
+        key = _make_key(sk_old, "STUDIO", "Old Key User")
+        lic = License()
+        lic._apply_key(key)
+        assert lic.is_valid
+        assert lic.tier == "studio"
+
+    def test_key_not_in_trusted_list_is_rejected(self, two_keys):
+        from core.licensing import License
+        from nacl.signing import SigningKey
+        untrusted = SigningKey.generate()
+        key = _make_key(untrusted, "PRO", "Forger")
+        lic = License()
+        lic._apply_key(key)
+        assert not lic.is_valid
+        assert lic.tier == "free"

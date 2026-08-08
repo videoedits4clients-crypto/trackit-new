@@ -33,7 +33,14 @@ import json
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
-_PUBLIC_KEY_B64 = "jxbHDL1W_8IbB4sZm8WYas-OUrrWuyHcUQQMOgBSoIY"
+# M9: ordered list of trusted public keys, newest first -- see the
+# identical constant and comment in the desktop's core/licensing.py for
+# the full rationale. Both must verify during the key-rotation
+# transition; public keys are not secrets, safe to hardcode.
+_TRUSTED_PUBLIC_KEYS_B64 = [
+    "IWCCKDsqBl6Fdrs2LZ8hqM7sAupsqXg3cNazKdMoILM",  # new (M9 rotation)
+    "jxbHDL1W_8IbB4sZm8WYas-OUrrWuyHcUQQMOgBSoIY",  # old (original -- kept for existing licenses)
+]
 _KEY_PREFIX = "TRACKIT-"
 _SUPPORTED_VERSION = 1
 
@@ -73,23 +80,37 @@ def verify_license_key(key: str) -> dict:
     except Exception as exc:
         raise InvalidLicenseSignatureError("Cannot decode license key (corrupted)") from exc
 
-    try:
-        verify_key = VerifyKey(_b64decode(_PUBLIC_KEY_B64))
-        verify_key.verify(payload_bytes, sig_bytes)
-    except BadSignatureError as exc:
+    # M9: try each trusted key in order (new first); a license verifies if
+    # ANY of them accept it. Only raise once every key has failed.
+    verified = False
+    other_exc = None
+    for pub_key_b64 in _TRUSTED_PUBLIC_KEYS_B64:
+        try:
+            verify_key = VerifyKey(_b64decode(pub_key_b64))
+            verify_key.verify(payload_bytes, sig_bytes)
+            verified = True
+            break
+        except BadSignatureError:
+            continue
+        except Exception as exc:
+            # Matches the desktop source's fallback exactly: PyNaCl raises
+            # its own ValueError (not BadSignatureError) for malformed-
+            # length input -- e.g. a corrupted signature that decodes to
+            # something other than 64 bytes. Found as a real bug during
+            # live verification (a garbage key produced an unhandled 500
+            # instead of a clean 403) -- the desktop's `except Exception
+            # as exc: raise LicenseInvalidError(...)` fallback was dropped
+            # in the initial port; this restores it.
+            other_exc = exc
+            continue
+    if not verified:
+        if other_exc is not None:
+            raise InvalidLicenseSignatureError(
+                f"Signature verification failed: {other_exc}"
+            ) from other_exc
         raise InvalidLicenseSignatureError(
             "Invalid license signature -- key may be tampered or forged"
-        ) from exc
-    except Exception as exc:
-        # Matches the desktop source's fallback exactly: PyNaCl raises its
-        # own ValueError (not BadSignatureError) for malformed-length
-        # input -- e.g. a corrupted signature that decodes to something
-        # other than 64 bytes. Found as a real bug during live verification
-        # (a garbage key produced an unhandled 500 instead of a clean 403)
-        # -- the desktop's `except Exception as exc: raise
-        # LicenseInvalidError(...)` fallback was dropped in the initial
-        # port; this restores it.
-        raise InvalidLicenseSignatureError(f"Signature verification failed: {exc}") from exc
+        )
 
     try:
         payload = json.loads(payload_bytes.decode("utf-8"))

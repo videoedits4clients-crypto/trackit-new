@@ -319,10 +319,20 @@ def _kw_matches_extracted(kw: str, extracted: str) -> bool:
 
     Rules:
     - Exact match → always True
-    - Keyword is ANY prefix of the extracted name (e.g. "untitled-2" in
-      "untitled-2asdasdasda") → only True if coverage ≥ 60%.
-      This catches both word-prefixes ("teast" / "teast track") and
-      non-word-prefixes ("untitled-2" / "untitled-2asdasdasda").
+    - Keyword is a prefix of the extracted name, and the very next
+      character is a WHOLE NEW WORD (a space) → always False, regardless
+      of coverage. "Apple Hospital Van Design" followed by " Final" (or
+      " V2", " Draft", " Copy", ...) is a real, deliberately different
+      file name someone typed on purpose — not the same file with minor
+      jitter — so a shared leading phrase must never be enough on its
+      own. (Bug: a genuinely different file named with an extra trailing
+      word was being auto-tracked as the same project as the original,
+      because high prefix coverage alone made it match.)
+    - Keyword is a prefix of the extracted name, and the next character
+      continues the SAME word (no space) — e.g. "untitled-2" in
+      "untitled-2asdasdasda" — → True only if coverage ≥ 60%. This is
+      the actual autosave/duplicate-suffix jitter case the coverage rule
+      exists for.
     - Keyword appears in the MIDDLE or END of the name → True
       (e.g. "akshay@" in "inbox akshay@gmail").
     """
@@ -334,6 +344,8 @@ def _kw_matches_extracted(kw: str, extracted: str) -> bool:
         return True
     # Any prefix — apply coverage rule regardless of what follows
     if ext_l.startswith(kw_l):
+        if ext_l[len(kw_l):len(kw_l) + 1] == ' ':
+            return False
         return (len(kw_l) / len(ext_l)) >= 0.60
     # Mid/suffix occurrence — allow (keyword doesn't lead the name)
     return True

@@ -8,7 +8,8 @@ from core.shared import database as db, theme
 from core.shared.helpers import mk_btn, is_startup_enabled, set_startup, bind_mousewheel, send_toast
 from core.shared.logging import log
 from core.shared.message_dialog import alert, confirm
-from core.shared.theme import FONT
+from core.shared.spinner import spinner
+from core.shared.theme import FONT, SPACE
 from core.license_client.errors import ActivationError, ActivationRequiresConnectivityError
 from core import config as _config
 from core.licensing import license as _license
@@ -1148,10 +1149,14 @@ class SettingsUI:
                               highlightbackground=BORDER, highlightthickness=1)
         self._key_entry.pack(fill="x", ipady=5)
 
-        # Message label
-        _msg_lbl = tk.Label(lic_inner, text="", bg=BG2,
+        # Message row -- a plain label for activation results; a spinner()
+        # is packed alongside it only while a call is in flight (see
+        # _start_busy()/_stop_busy() below).
+        _msg_row = tk.Frame(lic_inner, bg=BG2)
+        _msg_row.pack(anchor="w", pady=(4, 0), fill="x")
+        _msg_lbl = tk.Label(_msg_row, text="", bg=BG2,
                             font=FONT("caption"))
-        _msg_lbl.pack(anchor="w", pady=(4, 0))
+        _msg_lbl.pack(side="left")
 
         def _show_msg(text, ok=True):
             _msg_lbl.config(text=text, fg=ACCENT if ok else t["RED"])
@@ -1182,11 +1187,11 @@ class SettingsUI:
 
         # ── Busy state: every LicenseManager call is a real network round
         # trip now, so it runs on a background thread (principle 7) while
-        # these controls stay disabled and a lightweight animated label
-        # gives feedback -- no ttk.Progressbar (this codebase uses plain
-        # tk everywhere, and a first-ever ttk widget would need its own
-        # theming plumbing for one indicator).
-        _busy = {"active": False, "dots": 0}
+        # these controls stay disabled and a real spinner() -- M7 -- gives
+        # feedback, replacing the earlier hand-rolled text-dot cycle
+        # (core.shared.spinner's own docstring named this exact call site
+        # as its intended first adopter).
+        _spinner = {"widget": None}
 
         def _set_controls_busy(busy):
             state = "disabled" if busy else "normal"
@@ -1196,22 +1201,17 @@ class SettingsUI:
             _release_btn.config(state=state)
             _manage_devices_btn.config(state=state)
 
-        def _animate_busy(prefix):
-            if not _busy["active"]:
-                return
-            _busy["dots"] = (_busy["dots"] + 1) % 4
-            _msg_lbl.config(text=prefix + "." * _busy["dots"], fg=MUTED)
-            self._app.root.after(350, lambda: _animate_busy(prefix))
-
         def _start_busy(prefix):
             _set_controls_busy(True)
-            _busy["active"] = True
-            _busy["dots"] = 0
-            _animate_busy(prefix)
+            _msg_lbl.config(text=prefix, fg=MUTED)
+            _spinner["widget"] = spinner(_msg_row, size=12, color=MUTED, bg=BG2)
+            _spinner["widget"].pack(side="left", padx=(SPACE("xs"), 0))
 
         def _stop_busy():
-            _busy["active"] = False
             _set_controls_busy(False)
+            if _spinner["widget"] is not None:
+                _spinner["widget"].destroy()
+                _spinner["widget"] = None
 
         def _handle_activation_error(exc):
             """Route a raised exception from a LicenseManager call to the

@@ -402,14 +402,19 @@ dialog-building code.
 
 - **License key authenticity**: Ed25519, verified independently on both
   sides (desktop locally; backend before any DB work). The desktop holds
-  no private key — only the public verification key. As of M9 Phase 3,
-  the backend *can* hold the production private signing key, supplied
-  only via `LICENSE_SIGNING_PRIVATE_KEY_B64` in the real deployment
-  environment (never committed, never in `.env.example`) — see
-  `app.core.license_signature.sign_license_payload`. This is narrower
-  than a full issuance capability: there is still no `POST
-  /licenses/issue` endpoint (M9 Phase 4), so nothing yet calls this
-  function outside of tests.
+  no private key — only the public verification key. The backend *can*
+  hold the production private signing key, supplied only via
+  `LICENSE_SIGNING_PRIVATE_KEY_B64` in the real deployment environment
+  (never committed, never in `.env.example`) — see
+  `app.core.license_signature.sign_license_payload`. As of M9 Phase 4,
+  `POST /api/v1/licenses/issue` (admin-authenticated) uses this to
+  generate, sign, and persist a brand-new license on demand, using the
+  exact existing `TRACKIT-<payload>.<sig>` format `tools/generate_license.py`
+  already produces — no new license format, no desktop-side change.
+  Signing is deterministic, so issuing the same tier for the same
+  customer twice on the same calendar day returns `409
+  duplicate_license_key` rather than silently producing (or being unable
+  to produce) a second key — see `LicenseService.issue`.
 - **Local cache confidentiality/integrity**: DPAPI, tied to the current
   Windows user account; tampering causes a decrypt failure, not silent
   corruption.

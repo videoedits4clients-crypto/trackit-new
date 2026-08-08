@@ -39,6 +39,17 @@ class LicenseCreate(LicenseBase):
     )
 
 
+class LicenseIssueRequest(LicenseBase):
+    """
+    Payload for `POST /licenses/issue` (M9 Phase 4).
+
+    Deliberately identical in shape to `LicenseBase` -- unlike
+    `LicenseCreate`, this never accepts `license_key`/`license_hash`: the
+    backend generates and signs both itself (see
+    `LicenseService.issue`/`app.core.license_signature.sign_license_payload`).
+    """
+
+
 class LicenseUpdate(BaseModel):
     """
     Partial update for lifecycle/administrative fields only.

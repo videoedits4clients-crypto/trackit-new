@@ -32,7 +32,7 @@ from app.core.exceptions import NotFoundError
 from app.models.enums import LicenseStatus, LicenseTier
 from app.repositories.license_repository import LicenseRepository
 from app.schemas.common import Page, SuccessResponse
-from app.schemas.license import LicenseCreate, LicenseResponse, LicenseUpdate
+from app.schemas.license import LicenseCreate, LicenseIssueRequest, LicenseResponse, LicenseUpdate
 from app.services.activation_service import ActivationService
 from app.services.license_service import LicenseService
 
@@ -115,6 +115,28 @@ def create_license(
     payload: LicenseCreate, service: LicenseService = Depends(get_license_service)
 ) -> SuccessResponse[LicenseResponse]:
     license_ = service.create(payload)
+    return SuccessResponse(data=LicenseResponse.model_validate(license_))
+
+
+@router.post(
+    "/issue",
+    response_model=SuccessResponse[LicenseResponse],
+    status_code=201,
+    summary="Issue a new signed license",
+    description="Generates a fresh Ed25519-signed TrackIt license key using the production "
+    "signing key (see `app.core.license_signature`), persists it, and emits a "
+    "`LICENSE_CREATED` audit event. Unlike `POST /licenses`, the caller does not supply "
+    "`license_key`/`license_hash` -- both are computed here.",
+    responses={
+        404: {"description": "Customer not found"},
+        409: {"description": "An identical license was already issued today (signing is deterministic)"},
+        503: {"description": "License signing is not configured on this server"},
+    },
+)
+def issue_license(
+    payload: LicenseIssueRequest, service: LicenseService = Depends(get_license_service)
+) -> SuccessResponse[LicenseResponse]:
+    license_ = service.issue(payload)
     return SuccessResponse(data=LicenseResponse.model_validate(license_))
 
 

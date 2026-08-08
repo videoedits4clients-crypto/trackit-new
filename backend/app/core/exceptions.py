@@ -91,6 +91,16 @@ class UnauthorizedError(AppError):
     error_code = "unauthorized"
 
 
+class ServiceUnavailableError(AppError):
+    """A required backend capability isn't configured -- e.g. license
+    signing before `LICENSE_SIGNING_PRIVATE_KEY_B64` is set. Distinct from
+    a client-caused error: the request itself was valid, retrying it
+    immediately won't help."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    error_code = "service_unavailable"
+
+
 def _error_response(status_code: int, error_code: str, message: str) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,

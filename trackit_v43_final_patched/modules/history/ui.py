@@ -23,6 +23,7 @@ import csv
 
 from core.shared.events import bus
 from core.shared import database as db, theme
+from core.shared.empty_state import empty_state
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
 from core.shared.logging import log as _log
 from core.shared.message_dialog import alert, confirm
@@ -432,9 +433,8 @@ class HistoryUI:
         except Exception: pass
 
         if not page_sessions:
-            tk.Label(self._hist_frame, text="No sessions yet.",
-                     bg=t["BG"], fg=t["MUTED"],
-                     font=FONT("body")).pack(pady=20)
+            empty_state(self._hist_frame, icon="add", message="No sessions yet.",
+                        action_label="+ Add Session", on_action=self._add_session).pack(pady=20)
             return
 
         prev_date = None

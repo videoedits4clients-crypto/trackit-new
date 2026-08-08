@@ -10,6 +10,7 @@ import tkinter as tk
 
 from core.shared.events import bus
 from core.shared import database as db, theme
+from core.shared.empty_state import empty_state
 from core.shared.helpers import mk_btn, fmt_duration, scrollable_frame, bind_mousewheel
 from core.shared.message_dialog import alert, confirm
 from core.shared.theme import FONT
@@ -453,10 +454,8 @@ class TrackerUI:
 
         projects = list(data.get("projects", []))
         if not projects:
-            tk.Label(self._list_frame,
-                     text="No projects yet.\nClick '+ New Project' to add one.",
-                     bg=t["BG"], fg=t["MUTED"], font=FONT("body"),
-                     justify="center").pack(pady=30)
+            empty_state(self._list_frame, icon="add", message="No projects yet.",
+                        action_label="+ New Project", on_action=self._new_project).pack(pady=30)
             try: self._list_propagate(self._list_frame)
             except Exception: pass
             return

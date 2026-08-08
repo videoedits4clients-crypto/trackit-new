@@ -8,6 +8,7 @@ import os
 from core import config
 from core.shared.events import bus
 from core.shared import database as db, theme
+from core.shared.empty_state import empty_state
 from core.shared.helpers import mk_btn, fmt_duration, fmt_earnings, bind_mousewheel
 from core.shared.message_dialog import alert
 from core.shared.theme import FONT
@@ -150,8 +151,8 @@ class ReportsUI:
         projects = data.get("projects", [])
 
         if not sessions:
-            tk.Label(self._rep_frame, text="No sessions in this period.",
-                     bg=BG, fg=MUTED, font=FONT("body")).pack(pady=30)
+            empty_state(self._rep_frame, icon="info",
+                        message="No sessions in this period.").pack(pady=30)
             return
 
         # Route to client view

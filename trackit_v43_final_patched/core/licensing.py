@@ -23,10 +23,18 @@ from pathlib import Path
 from typing import Optional
 
 # ---------------------------------------------------------------------------
-# Public key — baked in.  Private key lives ONLY in tools/generate_license.py
-# Rotate by generating a new keypair and redeploying.
+# Trusted public keys — baked in, newest first. Both must verify during the
+# M9 key-rotation transition: the new key for licenses issued going forward,
+# the old key so every already-issued license keeps working. Public keys are
+# not secrets -- safe to hardcode exactly like the single key this replaces
+# always was. The matching private keys are never stored in this repository;
+# the new one lives only in the backend's secure configuration once M9 Phase
+# 3 configures it (not yet, as of this list's introduction).
 # ---------------------------------------------------------------------------
-_PUBLIC_KEY_B64 = "jxbHDL1W_8IbB4sZm8WYas-OUrrWuyHcUQQMOgBSoIY"
+_TRUSTED_PUBLIC_KEYS_B64 = [
+    "IWCCKDsqBl6Fdrs2LZ8hqM7sAupsqXg3cNazKdMoILM",  # new (M9 rotation)
+    "jxbHDL1W_8IbB4sZm8WYas-OUrrWuyHcUQQMOgBSoIY",  # old (original -- kept for existing licenses)
+]
 
 # Tier → permitted module IDs
 _TIER_MODULES: dict[str, list[str]] = {
@@ -225,14 +233,26 @@ class License:
         except Exception:
             raise LicenseInvalidError("Cannot decode license key (corrupted)")
 
-        try:
-            vk = VerifyKey(_b64decode(_PUBLIC_KEY_B64))
-            vk.verify(payload_bytes, sig_bytes)
-        except BadSignatureError:
+        # M9: try each trusted key in order (new first); a license verifies
+        # if ANY of them accept it. Only raise once every key has failed.
+        verified  = False
+        other_exc = None
+        for pub_key_b64 in _TRUSTED_PUBLIC_KEYS_B64:
+            try:
+                vk = VerifyKey(_b64decode(pub_key_b64))
+                vk.verify(payload_bytes, sig_bytes)
+                verified = True
+                break
+            except BadSignatureError:
+                continue
+            except Exception as exc:
+                other_exc = exc
+                continue
+        if not verified:
+            if other_exc is not None:
+                raise LicenseInvalidError(f"Signature verification failed: {other_exc}")
             raise LicenseInvalidError(
                 "Invalid license signature — key may be tampered or forged")
-        except Exception as exc:
-            raise LicenseInvalidError(f"Signature verification failed: {exc}")
 
         try:
             payload = json.loads(payload_bytes.decode("utf-8"))

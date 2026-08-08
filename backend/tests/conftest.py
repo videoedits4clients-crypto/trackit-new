@@ -232,7 +232,7 @@ def make_license_key(monkeypatch):
     """
     signing_key = nacl.signing.SigningKey.generate()
     public_b64 = base64.urlsafe_b64encode(bytes(signing_key.verify_key)).decode().rstrip("=")
-    monkeypatch.setattr(sigmod, "_PUBLIC_KEY_B64", public_b64)
+    monkeypatch.setattr(sigmod, "_TRUSTED_PUBLIC_KEYS_B64", [public_b64])
 
     def _make(*, tier="PRO", customer="Test Customer", issued="2026-01-01", version=1) -> str:
         payload = {"tier": tier, "customer": customer, "issued": issued, "version": version}

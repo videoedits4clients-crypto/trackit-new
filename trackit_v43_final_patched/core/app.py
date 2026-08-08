@@ -23,7 +23,7 @@ from core.shared.badge import badge
 from core.shared.events import bus
 from core.registry import registry
 from core.module_loader import ModuleLoader
-from core import config, licensing
+from core import config, licensing, onboarding
 
 APP_DIR = Path(os.environ.get("APPDATA", ".")) / "TrackIt"
 _OLD_DIR = Path(os.environ.get("APPDATA", ".")) / "FocusTrack"
@@ -166,6 +166,11 @@ class TrackItApp:
     """
 
     def __init__(self):
+        # M6: must run before anything else this process does -- it's the
+        # one signal that can't be retroactively wrong for an install that
+        # predates onboarding entirely. See core/onboarding.py.
+        self._first_run_ever = onboarding.is_first_run_ever(APP_DIR)
+
         # Expose shared services on the app object so modules only need `app`
         self.events   = bus
         self.registry = registry
@@ -175,6 +180,13 @@ class TrackItApp:
         # Initialise shared services
         _log.init(APP_DIR)
         db.init(APP_DIR)
+
+        # M6: existing installs (data.json already existed) are silently
+        # backfilled as onboarding-complete -- they must never see the
+        # first-run sequence. A genuinely first-ever run leaves this unset
+        # until the sequence finishes or is skipped (see run()).
+        if not self._first_run_ever:
+            onboarding.mark_completed()
 
         # Load build config + licensing
         build_name = config.detect_build_name()
@@ -718,6 +730,11 @@ class TrackItApp:
     def run(self):
         self._setup_tray()
         self.background_services.start()
+        if self._first_run_ever:
+            # M6: small fixed delay so the onboarding dialog never competes
+            # with the window's first paint -- same principle already used
+            # for BackgroundServices' first tick.
+            self.root.after(400, lambda: onboarding.start(self))
         self.root.mainloop()
 
 
